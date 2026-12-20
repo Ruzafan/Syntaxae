@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type {
   Achievement,
@@ -42,6 +42,7 @@ export function MicroPracticeRunner({
   const [pickedBlocks, setPickedBlocks] = useState<number[]>([]);
   const [result, setResult] = useState<PracticeAnswerResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [correctCount, setCorrectCount] = useState(0);
   const [sessionUnlocked, setSessionUnlocked] = useState<Achievement[]>([]);
   const [latestTopic, setLatestTopic] = useState<TopicSummary | undefined>(topicMeta);
@@ -49,6 +50,8 @@ export function MicroPracticeRunner({
 
   const step = session.steps[stepIdx];
   const isLastStep = stepIdx === session.steps.length - 1;
+  const topicLevel = (session.topicLevel ?? latestTopic?.level ?? 'A1').toLowerCase();
+  const topicPillClass = `topic-pill topic-theme--${session.topicId} topic-level--${topicLevel}`;
 
   const builtPhrase = useMemo(() => {
     if (!step?.blocks) return '';
@@ -58,9 +61,10 @@ export function MicroPracticeRunner({
   const userAnswer = step?.type === 'build_phrase' ? builtPhrase : selectedOption;
   const canCheck = Boolean(userAnswer.trim()) && !submitting && !result;
 
-  const handleCheck = async () => {
+  const handleCheck = useCallback(async () => {
     if (!step || !canCheck) return;
     setSubmitting(true);
+    setError('');
     try {
       const res = await api.submitPracticeAnswer({
         topicId: session.topicId,
@@ -83,12 +87,19 @@ export function MicroPracticeRunner({
         });
       }
       onStepRecorded(res);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `No se pudo comprobar: ${err.message}`
+          : 'Sin conexión. Comprueba tu red e inténtalo de nuevo.'
+      );
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [step, canCheck, session.topicId, userAnswer, isLastStep, onStepRecorded]);
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
+    setError('');
     if (isLastStep) {
       setFinished(true);
       return;
@@ -97,7 +108,38 @@ export function MicroPracticeRunner({
     setSelectedOption('');
     setPickedBlocks([]);
     setResult(null);
-  };
+  }, [isLastStep]);
+
+  // Keyboard shortcuts: 1-4 selects options, Enter checks or advances
+  useEffect(() => {
+    if (finished || !step) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if (e.key === 'Enter') {
+        if (result) {
+          e.preventDefault();
+          handleNext();
+        } else if (canCheck) {
+          e.preventDefault();
+          void handleCheck();
+        }
+        return;
+      }
+
+      if (!result && step.options && ['1', '2', '3', '4'].includes(e.key)) {
+        const option = step.options[Number(e.key) - 1];
+        if (option) {
+          e.preventDefault();
+          setSelectedOption(option);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [finished, step, result, canCheck, handleCheck, handleNext]);
 
   const topicIcon = latestTopic?.icon ?? 'home';
 
@@ -108,7 +150,7 @@ export function MicroPracticeRunner({
           <button type="button" className="micro-close-btn" aria-label="Cerrar" onClick={onClose}>
             <CloseIcon size={20} />
           </button>
-          <span className={`topic-pill topic-theme--${session.topicId}`}>
+          <span className={topicPillClass}>
             <TopicIcon icon={topicIcon} size={15} />
             <span>{session.topicTitle}</span>
           </span>
@@ -123,7 +165,7 @@ export function MicroPracticeRunner({
               <TrophyIcon size={28} />
             </div>
 
-            <h1 className="micro-prompt-word">¡5 pasos hechos!</h1>
+            <h1 className="micro-prompt-word">¡{session.totalSteps} pasos hechos!</h1>
 
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
               <span className="soft-pill soft-pill--ok">
@@ -133,7 +175,7 @@ export function MicroPracticeRunner({
                 </span>
               </span>
               {latestTopic && (
-                <span className={`topic-pill topic-theme--${session.topicId}`}>
+                <span className={topicPillClass}>
                   <span>
                     {latestTopic.practicedWords} / {latestTopic.totalWords} palabras
                   </span>
@@ -166,7 +208,7 @@ export function MicroPracticeRunner({
                 onClick={() => onRestart(session.topicId)}
               >
                 <PlayIcon size={19} />
-                <span>Otra ronda (5 pasos)</span>
+                <span>Otra ronda ({session.totalSteps} pasos)</span>
               </button>
               <button type="button" className="btn" onClick={onClose}>
                 Volver a Aprender
@@ -190,7 +232,6 @@ export function MicroPracticeRunner({
 
   return (
     <div className="micro-shell">
-      {/* Top Step Indicator (exact Stitch pattern) */}
       <header className="micro-topbar">
         <button type="button" className="micro-close-btn" aria-label="Cerrar" onClick={onClose}>
           <CloseIcon size={20} />
@@ -213,16 +254,16 @@ export function MicroPracticeRunner({
         </span>
       </header>
 
-      {/* Focused Single-Task Area */}
       <main className="micro-center">
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span className={`topic-pill topic-theme--${session.topicId}`}>
+          <span className={topicPillClass}>
             <TopicIcon icon={topicIcon} size={15} />
-            <span>{session.topicTitle}</span>
+            <span>
+              {session.topicTitle} · {session.topicLevel ?? latestTopic?.level ?? 'A1'}
+            </span>
           </span>
         </div>
 
-        {/* Large Prompt Card */}
         <section className="micro-prompt-card" aria-label="Ejercicio actual">
           <span className="micro-prompt-kicker">{promptKicker}</span>
           <h1 className="micro-prompt-word">{promptDisplay}</h1>
@@ -245,10 +286,9 @@ export function MicroPracticeRunner({
           )}
         </section>
 
-        {/* Interactive Options (4 clean choices) */}
         {(step.type === 'listen_pick' || step.type === 'es_to_fr') && step.options && (
           <section className="micro-choices" role="radiogroup" aria-label="Opciones">
-            {step.options.map((opt) => {
+            {step.options.map((opt, idx) => {
               const isSelected = selectedOption === opt;
               let stateClass = '';
               if (result) {
@@ -271,7 +311,12 @@ export function MicroPracticeRunner({
                   className={`micro-choice-btn ${stateClass}`}
                   onClick={() => setSelectedOption(opt)}
                 >
-                  <span>{opt}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    <span className="choice-key-hint" aria-hidden="true">
+                      {idx + 1}
+                    </span>
+                    <span>{opt}</span>
+                  </span>
                   {isSelected && !result && (
                     <span className="topic-check">
                       <CheckCircleIcon size={21} />
@@ -288,7 +333,6 @@ export function MicroPracticeRunner({
           </section>
         )}
 
-        {/* Phrase Builder (2-4 blocks) */}
         {step.type === 'build_phrase' && step.blocks && (
           <section aria-label="Ordena las palabras">
             <div className="builder-tray">
@@ -332,7 +376,12 @@ export function MicroPracticeRunner({
           </section>
         )}
 
-        {/* 1-Line Calm Feedback */}
+        {error && (
+          <div className="diag-box diag-box--err" role="alert" style={{ marginTop: 0 }}>
+            {error}
+          </div>
+        )}
+
         {result && (
           <div
             className={`micro-feedback ${result.correct ? 'micro-feedback--ok' : 'micro-feedback--miss'}`}
@@ -342,12 +391,24 @@ export function MicroPracticeRunner({
             <div className="micro-feedback-text">
               <strong>{result.feedback}</strong>
               {result.tip && <span className="micro-feedback-tip">{result.tip}</span>}
+              {step.type !== 'build_phrase' && result.phraseFr && (
+                <span className="micro-feedback-context">
+                  Ejemplo: <strong>«{result.phraseFr}»</strong>
+                  {result.phraseEs ? ` — ${result.phraseEs}` : ''}
+                </span>
+              )}
             </div>
             <button
               type="button"
               className="btn btn-quiet"
               disabled={sensory.silentMode}
-              onClick={() => onSpeak(step.french)}
+              onClick={() =>
+                onSpeak(
+                  step.type !== 'build_phrase' && result.phraseFr
+                    ? result.phraseFr
+                    : step.french
+                )
+              }
             >
               <SpeakerIcon size={15} />
               <span>Oír</span>
@@ -356,7 +417,6 @@ export function MicroPracticeRunner({
         )}
       </main>
 
-      {/* Bottom Primary Pill Button */}
       <footer>
         {!result ? (
           <button

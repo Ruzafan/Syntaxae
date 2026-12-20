@@ -1,5 +1,5 @@
-// Minimal cache-first shell service worker for Syntaxe PWA (skips /api requests)
-const CACHE_NAME = 'syntaxe-shell-v1';
+// Network-first service worker with cached SPA navigation fallback for Syntaxe PWA (skips /api requests)
+const CACHE_NAME = 'syntaxe-shell-v2';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -23,6 +23,22 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || event.request.method !== 'GET') {
     return;
   }
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((resp) => {
+          if (resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match('/').then((cached) => cached || caches.match(event.request)))
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((resp) => {

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { Achievement, PhraseAnalysis, ReaderWord, Reading, SensoryPrefs } from '../types';
-import { SpeakerIcon } from './Icons';
+import { CheckIcon, SpeakerIcon } from './Icons';
 import { PhonemeStrip } from './PhonemeStrip';
 
 interface ReaderViewProps {
   readings: Reading[];
+  readingsVisited?: Record<string, boolean>;
   sensory: SensoryPrefs;
   onSpeak: (text: string) => void;
   onCardAdded: (dueCount: number) => void;
   onAchievementsUpdate: (all: Achievement[], newly: Achievement[]) => void;
+  onBackHome?: () => void;
 }
 
 const ROLE_LABELS_ES: Record<string, string> = {
@@ -24,23 +26,34 @@ const ROLE_LABELS_ES: Record<string, string> = {
 
 export function ReaderView({
   readings,
+  readingsVisited,
   sensory,
   onSpeak,
   onCardAdded,
   onAchievementsUpdate,
+  onBackHome,
 }: ReaderViewProps) {
   const [selectedReadingId, setSelectedReadingId] = useState(readings[0]?.id ?? '');
   const [showTranslations, setShowTranslations] = useState(true);
   const [inspectedWord, setInspectedWord] = useState<ReaderWord | null>(null);
   const [wordPhonetics, setWordPhonetics] = useState<PhraseAnalysis | null>(null);
   const [addedFeedback, setAddedFeedback] = useState<string>('');
+  const [localVisited, setLocalVisited] = useState<Record<string, boolean>>(readingsVisited ?? {});
   const visitedRef = useRef<Set<string>>(new Set());
+  const inspectorRef = useRef<HTMLDivElement | null>(null);
 
   const reading = readings.find((r) => r.id === selectedReadingId) ?? readings[0];
 
   useEffect(() => {
+    if (readingsVisited) {
+      setLocalVisited((prev) => ({ ...readingsVisited, ...prev }));
+    }
+  }, [readingsVisited]);
+
+  useEffect(() => {
     if (!reading || visitedRef.current.has(reading.id)) return;
     visitedRef.current.add(reading.id);
+    setLocalVisited((prev) => ({ ...prev, [reading.id]: true }));
     void api
       .visitReading(reading.id)
       .then((res) => {
@@ -54,33 +67,55 @@ export function ReaderView({
   const handleInspectWord = async (w: ReaderWord) => {
     setInspectedWord(w);
     setAddedFeedback('');
-    const res = await api.compilePhonetics(w.surface, { skipAchievement: true });
-    setWordPhonetics(res.analysis);
+    try {
+      const res = await api.compilePhonetics(w.surface, { skipAchievement: true });
+      setWordPhonetics(res.analysis);
+      requestAnimationFrame(() => {
+        inspectorRef.current?.scrollIntoView({
+          behavior: sensory.reducedMotion ? 'auto' : 'smooth',
+          block: 'nearest',
+        });
+      });
+    } catch {
+      setWordPhonetics(null);
+    }
   };
 
   const handleSaveToReview = async () => {
     if (!inspectedWord || !reading) return;
     const roleLabel = ROLE_LABELS_ES[inspectedWord.role] ?? inspectedWord.role;
-    const res = await api.addCard({
-      promptEs: inspectedWord.spanish,
-      targetFr: inspectedWord.surface,
-      ruleTag: `Lectura ${reading.level}`,
-      explanation:
-        inspectedWord.note ||
-        `Forma base: ${inspectedWord.baseForm} (${roleLabel}). Guardada de «${reading.title}».`,
-    });
-    onCardAdded(res.dueCount);
-    setAddedFeedback(
-      res.created
-        ? 'Guardada en tu sección de Repaso.'
-        : 'Esta palabra ya estaba guardada en tu sección de Repaso.'
-    );
+    try {
+      const res = await api.addCard({
+        promptEs: inspectedWord.spanish,
+        targetFr: inspectedWord.surface,
+        ruleTag: `Lectura ${reading.level}`,
+        explanation:
+          inspectedWord.note ||
+          `Forma base: ${inspectedWord.baseForm} (${roleLabel}). Guardada de «${reading.title}».`,
+      });
+      onCardAdded(res.dueCount);
+      setAddedFeedback(
+        res.created
+          ? 'Guardada en tu sección de Repaso.'
+          : 'Esta palabra ya estaba guardada en tu sección de Repaso.'
+      );
+    } catch {
+      setAddedFeedback('No se pudo guardar ahora mismo. Reintenta en unos segundos.');
+    }
   };
 
   if (!reading) return null;
 
   return (
     <div>
+      {onBackHome && (
+        <div style={{ marginBottom: 14 }}>
+          <button type="button" className="btn btn-quiet" onClick={onBackHome}>
+            Volver a Aprender
+          </button>
+        </div>
+      )}
+
       <div className="page-header">
         <h1>Lecturas guiadas</h1>
         <p>
@@ -90,20 +125,26 @@ export function ReaderView({
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-        {readings.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            className={`btn ${r.id === reading.id ? 'btn-primary' : ''}`}
-            onClick={() => {
-              setSelectedReadingId(r.id);
-              setInspectedWord(null);
-              setWordPhonetics(null);
-            }}
-          >
-            {r.level}: {r.title}
-          </button>
-        ))}
+        {readings.map((r) => {
+          const visited = Boolean(localVisited[r.id]);
+          return (
+            <button
+              key={r.id}
+              type="button"
+              className={`btn ${r.id === reading.id ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setSelectedReadingId(r.id);
+                setInspectedWord(null);
+                setWordPhonetics(null);
+              }}
+            >
+              {visited && <CheckIcon size={14} />}
+              <span>
+                {r.level}: {r.title}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="panel">
@@ -170,7 +211,7 @@ export function ReaderView({
 
       {/* Live Word Inspector */}
       {inspectedWord && wordPhonetics && (
-        <div className="panel" role="region" aria-live="polite">
+        <div ref={inspectorRef} className="panel" role="region" aria-live="polite" style={{ marginTop: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.2rem' }}>

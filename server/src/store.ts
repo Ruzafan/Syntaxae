@@ -6,7 +6,7 @@ import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { CurriculumCatalog } from './curriculum.js';
 import { FSRSScheduler, type FSRSCard, type IntervalPreview, type Rating } from './fsrs.js';
 import { evaluatePlacement, type PlacementResult, type PlacementSubmissionItem } from './placement.js';
-import { VocabCatalog, validatePracticeAnswer, type PracticeSession, type StepType } from './vocab.js';
+import { VocabCatalog, validatePracticeAnswer, type CEFRLevel, type PracticeSession, type StepType } from './vocab.js';
 
 export interface SensoryPrefs {
   reducedMotion: boolean;
@@ -77,6 +77,7 @@ export interface TopicSummary {
   title: string;
   subtitle: string;
   icon: string;
+  level: CEFRLevel;
   totalWords: number;
   practicedWords: number;
   masteredWords: number;
@@ -97,6 +98,8 @@ export interface PracticeAnswerResult {
   feedback: string;
   tip: string;
   ipa: string;
+  phraseFr: string;
+  phraseEs: string;
   topicProgress: TopicSummary;
   dueCount: number;
   loyalty: LoyaltyStatus;
@@ -154,6 +157,8 @@ export class SyntaxeStore {
 
   private readonly metrics: RequestMetric[] = [];
   private reqTotal = 0;
+  private sessionSeq = 0;
+  private pendingReviews: ReviewLog[] = [];
   private readonly startedAt = Date.now();
 
   private constructor(catalog: CurriculumCatalog, vocabCat: VocabCatalog, initialState: UserState) {
@@ -279,7 +284,9 @@ export class SyntaxeStore {
         addedCards++;
       }
     }
-    this.state.totalPoints += 3;
+    if (!prev.completed) {
+      this.state.totalPoints += 3;
+    }
     const newlyUnlocked = this.evaluateAchievements(now);
     this.state.updatedAt = iso;
     await this.persist();
@@ -390,6 +397,8 @@ export class SyntaxeStore {
     const topic = this.vocabCat.getTopic(chosenTopic);
     if (!topic) throw new Error(`Tema no encontrado: ${chosenTopic}`);
 
+    this.sessionSeq += 1;
+    const seed = (now.getTime() ^ Math.imul(this.sessionSeq, 2654435761)) >>> 0;
     const nowMs = now.getTime();
     const scored = topic.words.map((w, idx) => {
       const wp = this.state.vocabProgress[w.id];
@@ -400,11 +409,12 @@ export class SyntaxeStore {
       else if (!wp.mastered) tier = 2;
       else tier = 3;
       const lastMs = wp?.lastPracticed ? new Date(wp.lastPracticed).getTime() : 0;
-      return { id: w.id, tier, lastMs, idx };
+      const jitter = ((seed + Math.imul(idx + 1, 2246822519)) >>> 0) % 10007;
+      return { id: w.id, tier, lastMs, jitter };
     });
 
-    scored.sort((a, b) => a.tier - b.tier || a.lastMs - b.lastMs || a.idx - b.idx);
-    return this.vocabCat.buildSession(topic.id, scored.map((s) => s.id), now.getTime());
+    scored.sort((a, b) => a.tier - b.tier || a.lastMs - b.lastMs || a.jitter - b.jitter);
+    return this.vocabCat.buildSession(topic.id, scored.map((s) => s.id), seed);
   }
 
   async recordPracticeAnswer(
@@ -496,6 +506,8 @@ export class SyntaxeStore {
       feedback,
       tip: word.tip,
       ipa,
+      phraseFr: word.phraseFr,
+      phraseEs: word.phraseEs,
       topicProgress,
       dueCount,
       loyalty: this.buildLoyalty(now),
@@ -566,13 +578,17 @@ export class SyntaxeStore {
     this.ensureDailyCheckIn(now);
     const updated = this.scheduler.review(card, rating, now);
     this.state.cards[cardId] = updated;
-    this.state.reviews.push({
+    const entry: ReviewLog = {
       cardId,
       rating,
       stability: updated.stability,
       difficulty: updated.difficulty,
       reviewedAt: now.toISOString(),
-    });
+    };
+    this.state.reviews.push(entry);
+    if (this.pool) {
+      this.pendingReviews.push(entry);
+    }
     if (this.state.reviews.length > 500) {
       this.state.reviews = this.state.reviews.slice(-500);
     }
@@ -667,6 +683,7 @@ export class SyntaxeStore {
         title: t.title,
         subtitle: t.subtitle,
         icon: t.icon,
+        level: t.level,
         totalWords: t.words.length,
         practicedWords: practiced,
         masteredWords: mastered,
@@ -727,27 +744,30 @@ export class SyntaxeStore {
       { id: 'halfway_route', title: 'Mitad del camino', desc: 'Completa 3 módulos distintos de la ruta.', category: 'Ruta', current: clamp(completedCount, 3), target: 3, met: completedCount >= 3 },
       { id: 'route_complete', title: 'Base A1 lograda', desc: 'Completa los 7 módulos de la ruta A0–A1.', category: 'Ruta', current: clamp(completedCount, 7), target: 7, met: completedCount >= 7 },
       { id: 'topic_chosen', title: 'Tu primer foco', desc: 'Elige al menos 1 tema de vocabulario.', category: 'Vocabulario', current: clamp(selectedTopicsCount, 1), target: 1, met: selectedTopicsCount >= 1 },
-      { id: 'first_micro_session', title: '5 pasos seguidos', desc: 'Completa tu primera micro-sesión de práctica.', category: 'Práctica', current: clamp(microSessions, 1), target: 1, met: microSessions >= 1 },
+      { id: 'first_micro_session', title: '10 pasos seguidos', desc: 'Completa tu primera sesión de 10 pasos.', category: 'Práctica', current: clamp(microSessions, 1), target: 1, met: microSessions >= 1 },
       { id: 'vocab_10', title: '10 palabras tuyas', desc: 'Practica con acierto 10 palabras distintas.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 10), target: 10, met: practicedWordsTotal >= 10 },
       { id: 'vocab_25', title: '25 palabras en marcha', desc: 'Alcanza 25 palabras distintas practicadas.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 25), target: 25, met: practicedWordsTotal >= 25 },
       { id: 'topic_completed', title: 'Tema dominado', desc: 'Practica con acierto las 10 palabras de cualquier tema.', category: 'Vocabulario', current: clamp(bestTopicPracticed, 10), target: 10, met: bestTopicPracticed >= 10 },
-      // 15 additional milestones (total 28)
+      // Additional milestones (total 32)
       { id: 'checkin_first', title: '¡Qué bien verte!', desc: 'Registra tu primer día en Syntaxe.', category: 'Constancia', current: clamp(checkInDays, 1), target: 1, met: checkInDays >= 1 },
       { id: 'checkin_3_days', title: '3 días sumando', desc: 'Entra 3 días distintos a tu ritmo.', category: 'Constancia', current: clamp(checkInDays, 3), target: 3, met: checkInDays >= 3 },
       { id: 'checkin_7_days', title: 'Primera semana', desc: 'Alcanza 7 días activos en Syntaxe.', category: 'Constancia', current: clamp(checkInDays, 7), target: 7, met: checkInDays >= 7 },
       { id: 'checkin_14_days', title: 'Hábito real', desc: 'Alcanza 14 días activos acumulados.', category: 'Constancia', current: clamp(checkInDays, 14), target: 14, met: checkInDays >= 14 },
       { id: 'points_50', title: '50 puntos de constancia', desc: 'Acumula 50 puntos con tu práctica diaria.', category: 'Constancia', current: clamp(totalPoints, 50), target: 50, met: totalPoints >= 50 },
       { id: 'vocab_5', title: 'Primeras 5 palabras', desc: 'Acierta 5 palabras distintas en práctica.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 5), target: 5, met: practicedWordsTotal >= 5 },
-      { id: 'vocab_50', title: '50 palabras tuyas', desc: 'Practica con acierto las 50 palabras de los 5 temas.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 50), target: 50, met: practicedWordsTotal >= 50 },
+      { id: 'vocab_50', title: '50 palabras tuyas', desc: 'Practica con acierto 50 palabras distintas.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 50), target: 50, met: practicedWordsTotal >= 50 },
+      { id: 'vocab_100', title: '100 palabras dominadas', desc: 'Practica con acierto 100 palabras entre A1 y B2.', category: 'Vocabulario', current: clamp(practicedWordsTotal, 100), target: 100, met: practicedWordsTotal >= 100 },
       { id: 'topics_explorer_3', title: 'Curiosidad en marcha', desc: 'Practica palabras en 3 temas distintos.', category: 'Vocabulario', current: clamp(topicsWithProgress, 3), target: 3, met: topicsWithProgress >= 3 },
-      { id: 'topics_all_5', title: 'Los 5 mundos', desc: 'Practica al menos 1 palabra en cada uno de los 5 temas.', category: 'Vocabulario', current: clamp(topicsWithProgress, 5), target: 5, met: topicsWithProgress >= 5 },
+      { id: 'topics_all_5', title: '5 temas en marcha', desc: 'Practica al menos 1 palabra en 5 temas distintos.', category: 'Vocabulario', current: clamp(topicsWithProgress, 5), target: 5, met: topicsWithProgress >= 5 },
       { id: 'mastered_10', title: '10 palabras sólidas', desc: 'Domina 10 palabras con repetición activa.', category: 'Vocabulario', current: clamp(masteredWordsTotal, 10), target: 10, met: masteredWordsTotal >= 10 },
-      { id: 'micro_3', title: 'Ritmo sereno', desc: 'Completa 3 micro-sesiones de práctica.', category: 'Práctica', current: clamp(microSessions, 3), target: 3, met: microSessions >= 3 },
-      { id: 'micro_10', title: 'Constancia práctica', desc: 'Completa 10 micro-sesiones de práctica.', category: 'Práctica', current: clamp(microSessions, 10), target: 10, met: microSessions >= 10 },
+      { id: 'micro_3', title: 'Ritmo sereno', desc: 'Completa 3 sesiones de práctica.', category: 'Práctica', current: clamp(microSessions, 3), target: 3, met: microSessions >= 3 },
+      { id: 'micro_10', title: 'Constancia práctica', desc: 'Completa 10 sesiones de práctica.', category: 'Práctica', current: clamp(microSessions, 10), target: 10, met: microSessions >= 10 },
       { id: 'first_phrase_built', title: 'Primera frase armada', desc: 'Acierta tu primer ejercicio de ordenar frase.', category: 'Práctica', current: clamp(phraseBuilds, 1), target: 1, met: phraseBuilds >= 1 },
       { id: 'review_20', title: 'Memoria firme', desc: 'Acumula 20 tarjetas repasadas a tu ritmo.', category: 'Memoria', current: clamp(reviewsCount, 20), target: 20, met: reviewsCount >= 20 },
-      { id: 'readings_all_4', title: 'Lector en francés', desc: 'Explora las 4 lecturas guiadas.', category: 'Exploración', current: clamp(readingsCount, 4), target: 4, met: readingsCount >= 4 },
-      { id: 'level_test_done', title: 'Nivel descubierto', desc: 'Completa el test de nivel para conocer tu punto de partida.', category: 'Exploración', current: b2i(Boolean(this.state.placement)), target: 1, met: Boolean(this.state.placement) },
+      { id: 'readings_all_4', title: 'Lector en francés', desc: 'Explora 4 lecturas guiadas.', category: 'Exploración', current: clamp(readingsCount, 4), target: 4, met: readingsCount >= 4 },
+      { id: 'readings_all_7', title: 'Biblioteca completa', desc: 'Explora las 7 lecturas guiadas (A0–B2).', category: 'Exploración', current: clamp(readingsCount, 7), target: 7, met: readingsCount >= 7 },
+      { id: 'route_b2_complete', title: 'Ruta A0–B2 lograda', desc: 'Completa los 12 módulos desde A0 hasta B2.', category: 'Ruta', current: clamp(completedCount, 12), target: 12, met: completedCount >= 12 },
+      { id: 'level_test_done', title: 'Nivel descubierto', desc: 'Completa el examen de nivel para conocer tu punto de partida.', category: 'Exploración', current: b2i(Boolean(this.state.placement)), target: 1, met: Boolean(this.state.placement) },
     ];
 
     return defs.map((d) => {
@@ -822,9 +842,16 @@ export class SyntaxeStore {
   private persist(): Promise<void> {
     if (!this.pool && !this.jsonPath) return Promise.resolve();
     const snapshot = structuredClone(this.state);
+    const reviewsToInsert = this.pendingReviews.splice(0, this.pendingReviews.length);
     this.saveQueue = this.saveQueue.then(async () => {
       if (this.pool) {
-        await this.saveToMySQL(snapshot);
+        try {
+          await this.saveToMySQL(snapshot, reviewsToInsert);
+        } catch (err) {
+          // Restore failed review entries so the next persist retries them
+          this.pendingReviews.unshift(...reviewsToInsert);
+          throw err;
+        }
       } else if (this.jsonPath) {
         await this.saveToJSON(snapshot);
       }
@@ -1004,7 +1031,7 @@ export class SyntaxeStore {
     }
   }
 
-  private async saveToMySQL(snap: UserState): Promise<void> {
+  private async saveToMySQL(snap: UserState, newReviews: ReviewLog[]): Promise<void> {
     if (!this.pool) return;
     const conn = await this.pool.getConnection();
     try {
@@ -1027,60 +1054,79 @@ export class SyntaxeStore {
         ]
       );
 
-      for (const m of Object.values(snap.modules)) {
+      const modRows = Object.values(snap.modules).map((m) => [
+        m.moduleId, m.completed ? 1 : 0, m.bestScore, m.totalDrills, m.completedAt || '', m.lastStudiedAt || '',
+      ]);
+      if (modRows.length > 0) {
         await conn.query(
           `REPLACE INTO syntaxe_modules (module_id, completed, best_score, total_drills, completed_at, last_studied_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [m.moduleId, m.completed ? 1 : 0, m.bestScore, m.totalDrills, m.completedAt || '', m.lastStudiedAt || '']
+           VALUES ?`,
+          [modRows]
         );
       }
 
-      for (const c of Object.values(snap.cards)) {
+      const cardRows = Object.values(snap.cards).map((c) => [
+        c.id, c.moduleId, c.promptEs, c.targetFr, c.ruleTag, c.explanation,
+        c.state, c.stability, c.difficulty, c.reps, c.lapses, c.lastReview || '', c.due, c.scheduledDays,
+      ]);
+      if (cardRows.length > 0) {
         await conn.query(
           `REPLACE INTO syntaxe_cards
            (id, module_id, prompt_es, target_fr, rule_tag, explanation, state, stability, difficulty, reps, lapses, last_review, due, scheduled_days)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            c.id, c.moduleId, c.promptEs, c.targetFr, c.ruleTag, c.explanation,
-            c.state, c.stability, c.difficulty, c.reps, c.lapses, c.lastReview || '', c.due, c.scheduledDays,
-          ]
+           VALUES ?`,
+          [cardRows]
         );
       }
 
-      await conn.query('DELETE FROM syntaxe_reviews');
-      for (const r of snap.reviews) {
+      if (newReviews.length > 0) {
+        const revRows = newReviews.map((r) => [r.cardId, r.rating, r.stability, r.difficulty, r.reviewedAt]);
         await conn.query(
-          'INSERT INTO syntaxe_reviews (card_id, rating, stability, difficulty, reviewed_at) VALUES (?, ?, ?, ?, ?)',
-          [r.cardId, r.rating, r.stability, r.difficulty, r.reviewedAt]
+          'INSERT INTO syntaxe_reviews (card_id, rating, stability, difficulty, reviewed_at) VALUES ?',
+          [revRows]
+        );
+        // Keep only the latest 500 reviews without rewriting the table on every save
+        await conn.query(
+          `DELETE FROM syntaxe_reviews WHERE id NOT IN (
+             SELECT id FROM (SELECT id FROM syntaxe_reviews ORDER BY id DESC LIMIT 500) AS recent_reviews
+           )`
         );
       }
 
-      for (const wp of Object.values(snap.vocabProgress)) {
+      const vpRows = Object.values(snap.vocabProgress).map((wp) => [
+        wp.wordId, wp.topicId, wp.attempts, wp.correctCount, wp.mastered ? 1 : 0, wp.lastPracticed || '',
+      ]);
+      if (vpRows.length > 0) {
         await conn.query(
           `REPLACE INTO syntaxe_vocab_progress (word_id, topic_id, attempts, correct_count, mastered, last_practiced)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [wp.wordId, wp.topicId, wp.attempts, wp.correctCount, wp.mastered ? 1 : 0, wp.lastPracticed || '']
+           VALUES ?`,
+          [vpRows]
         );
       }
 
-      for (const [id, unlockedAt] of Object.entries(snap.achievements)) {
+      const achRows = Object.entries(snap.achievements).map(([id, unlockedAt]) => [id, unlockedAt]);
+      if (achRows.length > 0) {
         await conn.query(
-          'REPLACE INTO syntaxe_achievements (achievement_id, unlocked_at) VALUES (?, ?)',
-          [id, unlockedAt]
+          'REPLACE INTO syntaxe_achievements (achievement_id, unlocked_at) VALUES ?',
+          [achRows]
         );
       }
 
-      for (const [dayKey, checkedAt] of Object.entries(snap.checkInDays)) {
+      const checkRows = Object.entries(snap.checkInDays).map(([dayKey, checkedAt]) => [dayKey, checkedAt]);
+      if (checkRows.length > 0) {
         await conn.query(
-          'REPLACE INTO syntaxe_checkins (day_key, checked_in_at) VALUES (?, ?)',
-          [dayKey, checkedAt]
+          'REPLACE INTO syntaxe_checkins (day_key, checked_in_at) VALUES ?',
+          [checkRows]
         );
       }
 
-      for (const [rid, visited] of Object.entries(snap.readingsVisited)) {
-        if (visited) {
-          await conn.query('REPLACE INTO syntaxe_readings_visited (reading_id, visited) VALUES (?, 1)', [rid]);
-        }
+      const readRows = Object.entries(snap.readingsVisited)
+        .filter(([, visited]) => visited)
+        .map(([rid]) => [rid, 1]);
+      if (readRows.length > 0) {
+        await conn.query(
+          'REPLACE INTO syntaxe_readings_visited (reading_id, visited) VALUES ?',
+          [readRows]
+        );
       }
 
       await conn.commit();

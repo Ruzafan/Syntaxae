@@ -149,11 +149,14 @@ export interface Achievement {
   progressTarget: number;
 }
 
+export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2';
+
 export interface TopicSummary {
   id: string;
   title: string;
   subtitle: string;
-  icon: 'home' | 'users' | 'map' | 'coffee' | 'music' | string;
+  icon: string;
+  level: CEFRLevel;
   totalWords: number;
   practicedWords: number;
   masteredWords: number;
@@ -181,6 +184,7 @@ export interface PracticeSession {
   sessionId: string;
   topicId: string;
   topicTitle: string;
+  topicLevel?: CEFRLevel;
   totalSteps: number;
   steps: PracticeStep[];
 }
@@ -209,6 +213,8 @@ export interface PracticeAnswerResponse {
   feedback: string;
   tip: string;
   ipa: string;
+  phraseFr?: string;
+  phraseEs?: string;
   topicProgress: TopicSummary;
   dueCount: number;
   loyalty: LoyaltyStatus;
@@ -216,12 +222,12 @@ export interface PracticeAnswerResponse {
   newlyUnlocked: Achievement[];
 }
 
-export type PlacementLevelCode = 'A0' | 'A0+' | 'A1' | 'A1+';
+export type PlacementLevelCode = 'A0' | 'A0+' | 'A1' | 'A1+' | 'A2' | 'B1' | 'B2';
 
 export interface PlacementQuestion {
   id: string;
   order: number;
-  tier: PlacementLevelCode;
+  tier: 'A1' | 'A2' | 'B1' | 'B2' | PlacementLevelCode;
   skill: string;
   prompt: string;
   frenchText?: string;
@@ -235,6 +241,23 @@ export interface SkillBreakdown {
   total: number;
 }
 
+export interface LevelBreakdown {
+  level: 'A1' | 'A2' | 'B1' | 'B2';
+  correct: number;
+  total: number;
+}
+
+export interface PlacementQuestionReview {
+  questionId: string;
+  tier: 'A1' | 'A2' | 'B1' | 'B2';
+  prompt: string;
+  frenchText?: string;
+  givenAnswer: string;
+  correctAnswer: string;
+  correct: boolean;
+  explanation: string;
+}
+
 export interface PlacementResult {
   level: PlacementLevelCode;
   label: string;
@@ -244,7 +267,10 @@ export interface PlacementResult {
   recommendedTopic: string;
   recommendedTopicTitle: string;
   recommendedModule: string;
+  recommendedModuleTitle?: string;
   breakdown: SkillBreakdown[];
+  levelBreakdown?: LevelBreakdown[];
+  review?: PlacementQuestionReview[];
   completedAt: string;
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Achievement, LoyaltyStatus, PlacementResult, TopicSummary } from '../types';
+import type { Achievement, CEFRLevel, LoyaltyStatus, PlacementResult, TopicSummary } from '../types';
 import {
   BookIcon,
   CheckCircleIcon,
@@ -24,6 +24,7 @@ interface AprenderHomeProps {
   onSelectTopic: (topicId: string) => void;
   onStartPractice: (topicId: string) => void;
   onStartLevelTest: () => void;
+  onOpenModule: (moduleId: string) => void;
   onGoToReview: () => void;
   onGoToAchievements: () => void;
   onOpenExtra: (view: 'guides' | 'pronunciation' | 'readings' | 'golab') => void;
@@ -31,12 +32,27 @@ interface AprenderHomeProps {
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 20;
 
+const LEVEL_FILTERS: Array<'Todos' | CEFRLevel> = ['Todos', 'A1', 'A2', 'B1', 'B2'];
+
 const SHORT_CUES: Record<string, string> = {
   casa: 'casa, cocina, rutina',
   amigos: 'saludar, planes, charlar',
   francia: 'tren, hotel, direcciones',
   comida: 'café, panadería, pedir',
   tiempo_libre: 'música, paseos, calma',
+  familia: 'presentarte, edad, familia',
+  compras: 'tallas, ropa, pagar',
+  salud: 'médico, farmacia, síntomas',
+  trabajo: 'oficina, reuniones, clases',
+  tiempo_ciudad: 'clima, horas, barrio',
+  viajes_b1: 'retrasos, reservas, vuelos',
+  tecnologia: 'apps, red, privacidad',
+  emociones: 'empatía, trato, carácter',
+  cultura: 'cine, libros, actualidad',
+  debate: 'matizar, conectores, ideas',
+  entorno_pro: 'plazos, proyectos, acuerdo',
+  sociedad: 'sostenibilidad, ciudad, futuro',
+  expresiones_b2: 'giros naturales y estilo',
 };
 
 export function AprenderHome({
@@ -50,14 +66,21 @@ export function AprenderHome({
   onSelectTopic,
   onStartPractice,
   onStartLevelTest,
+  onOpenModule,
   onGoToReview,
   onGoToAchievements,
   onOpenExtra,
 }: AprenderHomeProps) {
   const [showMoreTools, setShowMoreTools] = useState(false);
+  const [levelFilter, setLevelFilter] = useState<'Todos' | CEFRLevel>('Todos');
 
   const activeTopicId = selectedTopics[0] ?? topics[0]?.id ?? 'casa';
   const activeTopic = topics.find((t) => t.id === activeTopicId) ?? topics[0];
+
+  const visibleTopics = useMemo(() => {
+    if (levelFilter === 'Todos') return topics;
+    return topics.filter((t) => t.level === levelFilter);
+  }, [topics, levelFilter]);
 
   const unlockedAchievements = useMemo(
     () => achievements.filter((a) => a.unlocked),
@@ -77,7 +100,7 @@ export function AprenderHome({
 
   return (
     <div className="home-stack">
-      {/* Compact Daily Loyalty Strip (1 row desktop / max 2 lines mobile, zero paragraphs) */}
+      {/* Compact Daily Loyalty Strip */}
       {loyalty && (
         <section className="loyalty-strip" aria-label="Fidelización diaria">
           <div className="loyalty-meta">
@@ -108,8 +131,8 @@ export function AprenderHome({
         </section>
       )}
 
-      {/* Compact Level Test Strip */}
-      <section className="level-strip" aria-label="Test de nivel">
+      {/* Compact On-Demand CEFR Level Test Strip (A0 -> B2) */}
+      <section className="level-strip" aria-label="Examen de nivel">
         {placement ? (
           <>
             <div className="level-strip-info">
@@ -119,18 +142,30 @@ export function AprenderHome({
                 · {placement.score}/{placement.total}
               </span>
             </div>
-            <button type="button" className="warm-link" onClick={onStartLevelTest}>
-              Repetir test
-            </button>
+            <div className="level-strip-actions">
+              {placement.recommendedModule && (
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => onOpenModule(placement.recommendedModule)}
+                >
+                  <PathIcon size={14} />
+                  <span>Guía recomendada</span>
+                </button>
+              )}
+              <button type="button" className="warm-link" onClick={onStartLevelTest}>
+                Repetir examen
+              </button>
+            </div>
           </>
         ) : (
           <>
             <div className="level-strip-info">
               <strong>¿Cuál es tu nivel de francés?</strong>
-              <span className="loyalty-days">· 8 preguntas rápidas</span>
+              <span className="loyalty-days">· A0–B2 · 12 preguntas</span>
             </div>
             <button type="button" className="btn btn-quiet" onClick={onStartLevelTest}>
-              Hacer test (2 min)
+              Examen de nivel
             </button>
           </>
         )}
@@ -139,8 +174,12 @@ export function AprenderHome({
       {/* Warm CTA Card */}
       <section className="warm-cta-card" aria-label="Práctica rápida">
         <div className="warm-cta-meta">
-          <span>{activeTopic ? `${activeTopic.title} · sin prisa` : 'Tu práctica · sin prisa'}</span>
-          <span className="tabular-nums">5 pasos</span>
+          <span>
+            {activeTopic
+              ? `${activeTopic.title} (${activeTopic.level}) · sin prisa`
+              : 'Tu práctica · sin prisa'}
+          </span>
+          <span className="tabular-nums">10 preguntas</span>
         </div>
 
         <button
@@ -150,7 +189,7 @@ export function AprenderHome({
           onClick={() => activeTopic && onStartPractice(activeTopic.id)}
         >
           <PlayIcon size={20} />
-          <span>{loadingSession ? 'Preparando...' : 'Practicar 3 min'}</span>
+          <span>{loadingSession ? 'Preparando...' : 'Practicar 10 preguntas'}</span>
         </button>
 
         {dueCount > 0 && (
@@ -165,19 +204,59 @@ export function AprenderHome({
         )}
       </section>
 
-      {/* Topic Grid: "¿Qué te motiva hoy?" */}
+      {/* Always-visible compact quick tools row (mobile-friendly 1-tap access above 18 topics) */}
+      <nav className="quick-tools-row" aria-label="Accesos rápidos">
+        <button type="button" className="quick-tool-pill" onClick={() => onOpenExtra('guides')}>
+          <PathIcon size={15} />
+          <span>Guías A0–B2</span>
+        </button>
+        <button type="button" className="quick-tool-pill" onClick={() => onOpenExtra('readings')}>
+          <BookIcon size={15} />
+          <span>Lecturas</span>
+        </button>
+        <button type="button" className="quick-tool-pill" onClick={() => onOpenExtra('pronunciation')}>
+          <SoundIcon size={15} />
+          <span>Pronunciación</span>
+        </button>
+      </nav>
+
+      {/* Topic Grid with CEFR level filter */}
       <section aria-labelledby="topics-heading">
-        <h1 id="topics-heading" className="topics-heading">
-          ¿Qué te motiva hoy?
-        </h1>
+        <div className="topics-header-row">
+          <h1 id="topics-heading" className="topics-heading" style={{ margin: 0 }}>
+            ¿Qué te motiva hoy?
+          </h1>
+          <span className="topic-count-tag tabular-nums">
+            {topics.length} temas · {topics.reduce((acc, t) => acc + t.totalWords, 0)} tarjetas
+          </span>
+        </div>
+
+        <div className="filter-pills" role="group" aria-label="Filtrar temas por nivel" style={{ marginBottom: 14 }}>
+          {LEVEL_FILTERS.map((lv) => {
+            const count = lv === 'Todos' ? topics.length : topics.filter((t) => t.level === lv).length;
+            return (
+              <button
+                key={lv}
+                type="button"
+                className="chip-toggle"
+                aria-pressed={levelFilter === lv}
+                onClick={() => setLevelFilter(lv)}
+              >
+                {lv} ({count})
+              </button>
+            );
+          })}
+        </div>
 
         <div className="topic-grid" role="radiogroup" aria-label="Temas de vocabulario">
-          {topics.map((topic, idx) => {
+          {visibleTopics.map((topic, idx) => {
             const isActive = topic.id === activeTopicId;
-            const isWide = topics.length % 2 === 1 && idx === topics.length - 1;
+            const isRecommended = placement?.recommendedTopic === topic.id;
+            const isWide = visibleTopics.length % 2 === 1 && idx === visibleTopics.length - 1;
             const ratio = topic.totalWords > 0 ? topic.practicedWords / topic.totalWords : 0;
             const dashOffset = RING_CIRCUMFERENCE * (1 - Math.max(ratio, 0.04));
             const cue = SHORT_CUES[topic.id] ?? topic.sampleWords.slice(0, 3).join(', ');
+            const themeClass = `topic-theme--${topic.id} topic-level--${topic.level.toLowerCase()}`;
 
             return (
               <button
@@ -185,7 +264,7 @@ export function AprenderHome({
                 type="button"
                 role="radio"
                 aria-checked={isActive}
-                className={`topic-card topic-theme--${topic.id} ${isActive ? 'topic-card--selected' : ''} ${isWide ? 'topic-card--wide' : ''}`}
+                className={`topic-card ${themeClass} ${isActive ? 'topic-card--selected' : ''} ${isWide ? 'topic-card--wide' : ''}`}
                 onClick={() => onSelectTopic(topic.id)}
               >
                 <div className="topic-card-top">
@@ -207,7 +286,15 @@ export function AprenderHome({
                   </div>
 
                   {!isWide && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {isRecommended && (
+                        <span className="topic-rec-badge" title="Recomendado según tu examen de nivel">
+                          ★ Tu nivel
+                        </span>
+                      )}
+                      <span className={`topic-level-badge topic-level-badge--${topic.level.toLowerCase()}`}>
+                        {topic.level}
+                      </span>
                       <span className="topic-count-tag">
                         {topic.practicedWords}/{topic.totalWords}
                       </span>
@@ -226,7 +313,15 @@ export function AprenderHome({
                 </div>
 
                 {isWide && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+                    {isRecommended && (
+                      <span className="topic-rec-badge" title="Recomendado según tu examen de nivel">
+                        ★ Tu nivel
+                      </span>
+                    )}
+                    <span className={`topic-level-badge topic-level-badge--${topic.level.toLowerCase()}`}>
+                      {topic.level}
+                    </span>
                     <span className="topic-count-tag">
                       {topic.practicedWords}/{topic.totalWords}
                     </span>
@@ -281,7 +376,7 @@ export function AprenderHome({
         </div>
       </button>
 
-      {/* Discreet Collapsible Extra Tools */}
+      {/* Discreet technical tools drawer */}
       <div className="more-tools-box">
         <button
           type="button"
@@ -289,27 +384,15 @@ export function AprenderHome({
           aria-expanded={showMoreTools}
           onClick={() => setShowMoreTools((v) => !v)}
         >
-          <span>Más herramientas</span>
+          <span>Más opciones</span>
           <ChevronDownIcon size={15} />
         </button>
 
         {showMoreTools && (
           <div className="more-tools-grid">
-            <button type="button" className="btn btn-quiet" onClick={() => onOpenExtra('guides')}>
-              <PathIcon size={15} />
-              <span>Guías M0–M6</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={() => onOpenExtra('pronunciation')}
-            >
-              <SoundIcon size={15} />
-              <span>Pronunciación</span>
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={() => onOpenExtra('readings')}>
-              <BookIcon size={15} />
-              <span>Lecturas</span>
+            <button type="button" className="btn btn-quiet" onClick={onStartLevelTest}>
+              <StarIcon size={15} />
+              <span>Examen de nivel</span>
             </button>
             <button type="button" className="btn btn-quiet" onClick={() => onOpenExtra('golab')}>
               <CpuIcon size={15} />

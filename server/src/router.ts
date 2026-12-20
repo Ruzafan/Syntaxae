@@ -177,13 +177,15 @@ export function createApp(
   app.get('/api/v1/fsrs/cards', (req, res) => {
     const onlyDue = req.query.due === 'true';
     const now = new Date();
-    const cards = store.listCards(onlyDue, now).map((cv) => ({
+    const rawCards = store.listCards(onlyDue, now);
+    const dueCount = onlyDue ? rawCards.length : rawCards.filter((cv) => cv.dueNow).length;
+    const cards = rawCards.map((cv) => ({
       ...cv,
       phonetics: compilePhrase(cv.card.targetFr),
     }));
     res.json({
       cards,
-      dueCount: store.listCards(true, now).length,
+      dueCount,
     });
   });
 
@@ -194,7 +196,10 @@ export function createApp(
       const now = new Date();
       const { cardView, newlyUnlocked } = await store.reviewCard(cardId, rating, now);
       res.json({
-        card: cardView,
+        card: {
+          ...cardView,
+          phonetics: compilePhrase(cardView.card.targetFr),
+        },
         dueCount: store.listCards(true, now).length,
         loyalty: store.loyalty(now),
         achievements: store.achievements(),
@@ -393,8 +398,8 @@ export function createApp(
         { name: 'server/src/morphology.ts', role: 'Conjugador (-er + irregulares esenciales), elisión y negación' },
         { name: 'server/src/syntax.ts', role: 'Corrector sintáctico palabra por palabra (tildes, elisión, género y orden)' },
         { name: 'server/src/fsrs.ts', role: 'Algoritmo FSRS-4.5 de repetición espaciada (Estabilidad, Dificultad, Recuperabilidad)' },
-        { name: 'server/src/vocab.ts', role: '5 temas cotidianos (50 tarjetas) y generador de micro-sesiones de 5 pasos' },
-        { name: 'server/src/store.ts', role: `Persistencia ${storage.engine} + fidelización diaria + 28 logros` },
+        { name: 'server/src/vocab.ts', role: '18 temas cotidianos (180 tarjetas, A1–B2) y sesiones de 10 pasos sin repeticiones' },
+        { name: 'server/src/store.ts', role: `Persistencia ${storage.engine} + fidelización diaria + 32 logros` },
         { name: 'server/src/router.ts', role: 'API REST en Express + servidor de la PWA React' },
       ],
     });

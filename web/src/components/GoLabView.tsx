@@ -44,8 +44,8 @@ export function GoLabView({ onBack }: GoLabViewProps) {
       <div className="page-header">
         <h1>Motor Node.js en vivo</h1>
         <p>
-          Vista técnica secundaria: lógica lingüística, FSRS-4.5, 5 temas de vocabulario, fidelización diaria,
-          28 logros y persistencia en MySQL (Hostinger) servidos por Node.js + Express.
+          Vista técnica secundaria: lógica lingüística, FSRS-4.5, 18 temas de vocabulario (A1–B2), fidelización diaria,
+          32 logros y persistencia en MySQL (Hostinger) servidos por Node.js + Express.
         </p>
       </div>
 

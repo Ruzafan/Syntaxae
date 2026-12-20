@@ -6,7 +6,7 @@ import type {
   PlacementSubmitResponse,
   SensoryPrefs,
 } from '../types';
-import { CloseIcon, PlayIcon, SpeakerIcon, StarIcon } from './Icons';
+import { CloseIcon, PathIcon, PlayIcon, SpeakerIcon, StarIcon } from './Icons';
 
 interface LevelTestRunnerProps {
   questions: PlacementQuestion[];
@@ -15,6 +15,7 @@ interface LevelTestRunnerProps {
   onClose: () => void;
   onCompleted: (res: PlacementSubmitResponse) => void;
   onStartRecommended: (topicId: string) => void;
+  onOpenModule?: (moduleId: string) => void;
 }
 
 export function LevelTestRunner({
@@ -24,6 +25,7 @@ export function LevelTestRunner({
   onClose,
   onCompleted,
   onStartRecommended,
+  onOpenModule,
 }: LevelTestRunnerProps) {
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -31,6 +33,7 @@ export function LevelTestRunner({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<PlacementResult | null>(null);
   const [pointsAwarded, setPointsAwarded] = useState(0);
+  const [showReview, setShowReview] = useState(false);
   const [error, setError] = useState('');
 
   const q = questions[idx];
@@ -56,6 +59,7 @@ export function LevelTestRunner({
       const res = await api.submitPlacement(payload);
       setResult(res.result);
       setPointsAwarded(res.pointsAwarded);
+      setShowReview(false);
       onCompleted(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar el resultado');
@@ -71,7 +75,7 @@ export function LevelTestRunner({
           <button type="button" className="micro-close-btn" onClick={onClose} aria-label="Cerrar">
             <CloseIcon size={20} />
           </button>
-          <span className="micro-step-count">Resultado</span>
+          <span className="micro-step-count">Resultado del examen</span>
           <span className="micro-step-count tabular-nums">
             {result.score} / {result.total}
           </span>
@@ -89,6 +93,28 @@ export function LevelTestRunner({
             <div className="loyalty-points-pill" style={{ alignSelf: 'center' }}>
               <StarIcon size={14} filled />
               <span>+{pointsAwarded} pts por descubrir tu nivel</span>
+            </div>
+          )}
+
+          {result.levelBreakdown && result.levelBreakdown.length > 0 && (
+            <div className="level-cefr-grid" aria-label="Desglose por nivel MCER">
+              {result.levelBreakdown.map((lb) => {
+                const ratio = lb.total > 0 ? lb.correct / lb.total : 0;
+                return (
+                  <div key={lb.level} className="level-cefr-cell">
+                    <span className="level-cefr-tag">{lb.level}</span>
+                    <strong className="tabular-nums">
+                      {lb.correct} / {lb.total}
+                    </strong>
+                    <div className="progress-track">
+                      <div
+                        className={`progress-fill ${ratio >= 0.66 ? 'progress-fill--gold' : ''}`}
+                        style={{ width: `${Math.round(ratio * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -110,12 +136,30 @@ export function LevelTestRunner({
               onClick={() => onStartRecommended(result.recommendedTopic)}
             >
               <PlayIcon size={19} />
-              <span>Empezar con {result.recommendedTopicTitle}</span>
+              <span>Practicar: {result.recommendedTopicTitle}</span>
             </button>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                Volver al inicio
+
+            {onOpenModule && result.recommendedModule && (
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => onOpenModule(result.recommendedModule)}
+              >
+                <PathIcon size={17} />
+                <span>{result.recommendedModuleTitle || 'Abrir guía recomendada'}</span>
               </button>
+            )}
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              {result.review && result.review.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => setShowReview((v) => !v)}
+                >
+                  {showReview ? 'Ocultar revisión' : 'Revisar respuestas'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-quiet"
@@ -126,10 +170,60 @@ export function LevelTestRunner({
                   setSelected('');
                 }}
               >
-                Repetir test
+                Repetir examen
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={onClose}>
+                Volver al inicio
               </button>
             </div>
           </div>
+
+          {showReview && result.review && (
+            <div className="level-review-list" aria-label="Revisión de respuestas">
+              {result.review.map((item, i) => (
+                <div
+                  key={item.questionId}
+                  className={`level-review-item ${item.correct ? 'level-review-item--ok' : 'level-review-item--miss'}`}
+                >
+                  <div className="level-review-head">
+                    <span className="level-mini-pill">
+                      #{i + 1} · {item.tier}
+                    </span>
+                    <span className="level-review-status">
+                      {item.correct ? 'Correcta' : item.givenAnswer ? 'A repasar' : 'Sin responder'}
+                    </span>
+                  </div>
+                  <div className="level-review-prompt">{item.prompt}</div>
+                  {item.frenchText && (
+                    <div style={{ margin: '4px 0' }}>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        disabled={sensory.silentMode}
+                        onClick={() => onSpeak(item.frenchText!)}
+                      >
+                        <SpeakerIcon size={14} />
+                        <span>Oír: «{item.frenchText}»</span>
+                      </button>
+                    </div>
+                  )}
+                  {!item.correct && (
+                    <>
+                      {item.givenAnswer && (
+                        <div className="level-review-given">
+                          Tu respuesta: <span>{item.givenAnswer}</span>
+                        </div>
+                      )}
+                      <div className="level-review-answer">
+                        Respuesta correcta: <strong>{item.correctAnswer}</strong>
+                      </div>
+                    </>
+                  )}
+                  <div className="level-review-exp">{item.explanation}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -140,72 +234,75 @@ export function LevelTestRunner({
   return (
     <div className="micro-shell">
       <header className="micro-topbar">
-        <button type="button" className="micro-close-btn" onClick={onClose} aria-label="Salir del test">
+        <button type="button" className="micro-close-btn" onClick={onClose} aria-label="Salir del examen">
           <CloseIcon size={20} />
         </button>
 
-        <div className="micro-dots" aria-label={`Pregunta ${idx + 1} de ${questions.length}`}>
+        <div className="micro-dots micro-dots--compact" aria-label={`Pregunta ${idx + 1} de ${questions.length}`}>
           {questions.map((item, i) => (
             <span
               key={item.id}
-              className={`micro-dot ${i < idx ? 'micro-dot--done' : i === idx ? 'micro-dot--current' : ''}`}
+              className={`micro-dot ${i < idx ? 'micro-dot--done' : i === idx ? 'micro-dot--active' : ''}`}
             />
           ))}
         </div>
 
-        <span className="micro-step-count tabular-nums">
+        <span className="micro-counter tabular-nums">
           {idx + 1} / {questions.length}
         </span>
       </header>
 
-      <div className="micro-topic-row">
-        <span className="micro-topic-pill">Test de nivel · {q.skill}</span>
-      </div>
+      <div className="micro-center">
+        <div className="micro-topic-row" style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="level-mini-pill">Nivel {q.tier}</span>
+          <span className="soft-pill">Examen de nivel · {q.skill}</span>
+        </div>
 
-      <div className="micro-prompt-card">
-        <div className="level-q-prompt">{q.prompt}</div>
+        <div className="micro-prompt-card">
+          <div className="level-q-prompt">{q.prompt}</div>
 
-        {q.frenchText && (
-          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-            {sensory.showIpa && q.ipa && <span className="micro-ipa">{q.ipa}</span>}
-            <button
-              type="button"
-              className="micro-audio-pill"
-              disabled={sensory.silentMode}
-              onClick={() => onSpeak(q.frenchText!)}
-            >
-              <SpeakerIcon size={17} />
-              <span>{sensory.silentMode ? 'En silencio' : 'Escuchar'}</span>
-            </button>
+          {q.frenchText && (
+            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+              {sensory.showIpa && q.ipa && <span className="micro-ipa">{q.ipa}</span>}
+              <button
+                type="button"
+                className="btn btn-soft"
+                disabled={sensory.silentMode}
+                onClick={() => onSpeak(q.frenchText!)}
+              >
+                <SpeakerIcon size={17} />
+                <span>{sensory.silentMode ? 'En silencio' : 'Escuchar'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="micro-choices" role="radiogroup" aria-label="Opciones de respuesta">
+          {q.options.map((opt) => {
+            const isPicked = selected === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="radio"
+                aria-checked={isPicked}
+                className={`micro-choice-btn ${isPicked ? 'micro-choice-btn--selected' : ''}`}
+                onClick={() => setSelected(opt)}
+              >
+                <span>{opt}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {error && (
+          <div className="diag-box diag-box--err" role="alert">
+            {error}
           </div>
         )}
       </div>
 
-      <div className="micro-choices" role="radiogroup" aria-label="Opciones de respuesta">
-        {q.options.map((opt) => {
-          const isPicked = selected === opt;
-          return (
-            <button
-              key={opt}
-              type="button"
-              role="radio"
-              aria-checked={isPicked}
-              className={`micro-choice-btn ${isPicked ? 'micro-choice-btn--selected' : ''}`}
-              onClick={() => setSelected(opt)}
-            >
-              <span>{opt}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {error && (
-        <div className="diag-box diag-box--err" role="alert">
-          {error}
-        </div>
-      )}
-
-      <div className="level-footer-actions">
+      <footer className="level-footer-actions">
         <button
           type="button"
           className="btn btn-quiet"
@@ -228,7 +325,7 @@ export function LevelTestRunner({
               ? 'Siguiente'
               : 'Ver mi nivel'}
         </button>
-      </div>
+      </footer>
     </div>
   );
 }

@@ -66,7 +66,56 @@ test('FSRS-4.5 calculates retrievability invariant and monotonic rating previews
   assert.ok(Math.abs(r - 0.9) < 0.01);
 });
 
-test('store persists loyalty check-in, 28 achievements, topics and micro-sessions across reload', async () => {
+test('vocab catalog covers A1-B2 with zero duplicates and valid phrase blocks', () => {
+  const vcat = new VocabCatalog();
+  assert.equal(vcat.topics.length, 18);
+
+  const levelsSeen = new Set<string>();
+  const globalIds = new Set<string>();
+  for (const topic of vcat.topics) {
+    levelsSeen.add(topic.level);
+    assert.ok(topic.words.length >= 10, `${topic.id} should have at least 10 words`);
+
+    const frSeen = new Set<string>();
+    const esSeen = new Set<string>();
+    for (const w of topic.words) {
+      assert.equal(globalIds.has(w.id), false, `duplicate global word id: ${w.id}`);
+      globalIds.add(w.id);
+
+      const normFr = w.fr.trim().toLowerCase();
+      const normEs = w.es.trim().toLowerCase();
+      assert.equal(frSeen.has(normFr), false, `duplicate fr in ${topic.id}: ${w.fr}`);
+      assert.equal(esSeen.has(normEs), false, `duplicate es in ${topic.id}: ${w.es}`);
+      frSeen.add(normFr);
+      esSeen.add(normEs);
+
+      const joined = w.blocks.join(' ');
+      const check = checkSyntax(joined, [w.phraseFr]);
+      assert.equal(
+        check.passed,
+        true,
+        `blocks mismatch for ${w.id}: "${joined}" vs "${w.phraseFr}" (${check.code})`
+      );
+    }
+
+    const sess = vcat.buildSession(topic.id, [], 12345);
+    assert.equal(sess.totalSteps, 10);
+    assert.equal(sess.steps.length, 10);
+    const uniqueWordIds = new Set(sess.steps.map((s) => s.wordId));
+    assert.equal(uniqueWordIds.size, 10, `session for ${topic.id} must have 10 unique words`);
+    for (const s of sess.steps) {
+      if (s.options) {
+        assert.equal(s.options.length, 4);
+        assert.equal(new Set(s.options.map((o) => o.trim().toLowerCase())).size, 4);
+        assert.ok(s.options.includes(s.expected));
+      }
+    }
+  }
+
+  assert.deepEqual([...levelsSeen].sort(), ['A1', 'A2', 'B1', 'B2']);
+});
+
+test('store persists loyalty check-in, 32 achievements, 18 topics and 10-step unique sessions', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'syntaxe-node-test-'));
   const filePath = path.join(tmpDir, 'state.json');
   try {
@@ -74,8 +123,8 @@ test('store persists loyalty check-in, 28 achievements, topics and micro-session
     const vcat = new VocabCatalog();
     const st = await SyntaxeStore.create(cat, vcat, { jsonFallbackPath: filePath });
 
-    assert.equal(st.achievements().length, 29);
-    assert.equal(st.listTopics().topics.length, 5);
+    assert.equal(st.achievements().length, 32);
+    assert.equal(st.listTopics().topics.length, 18);
 
     const check1 = await st.checkInToday();
     assert.equal(check1.checkedInNow, true);
@@ -87,20 +136,37 @@ test('store persists loyalty check-in, 28 achievements, topics and micro-session
     assert.equal(check2.pointsAwarded, 0);
 
     await st.setSelectedTopics(['francia', 'comida']);
-    const sess = st.buildPracticeSession('francia');
-    assert.equal(sess.totalSteps, 5);
-    assert.equal(sess.steps[0].type, 'listen_pick');
-    assert.equal(sess.steps[4].type, 'build_phrase');
+    const sess1 = st.buildPracticeSession('francia');
+    const sess2 = st.buildPracticeSession('francia');
+    assert.equal(sess1.totalSteps, 10);
+    assert.equal(new Set(sess1.steps.map((s) => s.wordId)).size, 10);
+    assert.equal(new Set(sess2.steps.map((s) => s.wordId)).size, 10);
+    assert.notDeepEqual(
+      sess1.steps.map((s) => s.wordId),
+      sess2.steps.map((s) => s.wordId),
+      'consecutive sessions should vary ordering'
+    );
+
+    const buildStep = sess1.steps.find((s) => s.type === 'build_phrase')!;
+    assert.ok(buildStep);
 
     const ans = await st.recordPracticeAnswer(
-      sess.topicId,
-      sess.steps[4].wordId,
+      sess1.topicId,
+      buildStep.wordId,
       'build_phrase',
-      sess.steps[4].expected,
+      buildStep.expected,
       true
     );
     assert.equal(ans.correct, true);
+    assert.ok(ans.phraseFr.length > 0);
+    assert.ok(ans.phraseEs.length > 0);
     assert.ok(ans.loyalty.totalPoints >= 5);
+
+    // Repeating an already-completed module must not re-award +3 pts
+    await st.completeModule('m0-phonetics', 4, 4);
+    const ptsAfterFirst = st.loyalty().totalPoints;
+    await st.completeModule('m0-phonetics', 4, 4);
+    assert.equal(st.loyalty().totalPoints, ptsAfterFirst);
 
     await st.close();
 
@@ -108,7 +174,7 @@ test('store persists loyalty check-in, 28 achievements, topics and micro-session
     const reloaded = await SyntaxeStore.create(cat, vcat, { jsonFallbackPath: filePath });
     assert.deepEqual(reloaded.listTopics().selectedTopics, ['francia', 'comida']);
     assert.equal(reloaded.loyalty().checkedInToday, true);
-    assert.equal(reloaded.loyalty().totalPoints, ans.loyalty.totalPoints);
+    assert.equal(reloaded.loyalty().totalPoints, ptsAfterFirst);
     assert.ok(reloaded.achievements().find((a) => a.id === 'first_micro_session')?.unlocked);
     assert.ok(reloaded.achievements().find((a) => a.id === 'first_phrase_built')?.unlocked);
     await reloaded.close();
@@ -117,7 +183,7 @@ test('store persists loyalty check-in, 28 achievements, topics and micro-session
   }
 });
 
-test('Express REST API end-to-end health, bootstrap, topics & practice', async () => {
+test('Express REST API end-to-end health, bootstrap, A0-B2 placement & 10-step practice', async () => {
   const cat = new CurriculumCatalog();
   const vcat = new VocabCatalog();
   const st = await SyntaxeStore.create(cat, vcat, { jsonFallbackPath: ':memory:' });
@@ -131,10 +197,16 @@ test('Express REST API end-to-end health, bootstrap, topics & practice', async (
   try {
     const bootRes = await fetch(`${base}/api/v1/bootstrap`);
     assert.equal(bootRes.status, 200);
-    const boot = (await bootRes.json()) as { modules: unknown[]; topics: unknown[]; achievements: unknown[] };
-    assert.equal(boot.modules.length, 7);
-    assert.equal(boot.topics.length, 5);
-    assert.equal(boot.achievements.length, 29);
+    const boot = (await bootRes.json()) as {
+      modules: unknown[];
+      readings: unknown[];
+      topics: unknown[];
+      achievements: unknown[];
+    };
+    assert.equal(boot.modules.length, 12);
+    assert.equal(boot.readings.length, 7);
+    assert.equal(boot.topics.length, 18);
+    assert.equal(boot.achievements.length, 32);
 
     const ciRes = await fetch(`${base}/api/v1/loyalty/checkin`, { method: 'POST' });
     assert.equal(ciRes.status, 200);
@@ -144,8 +216,9 @@ test('Express REST API end-to-end health, bootstrap, topics & practice', async (
 
     const qRes = await fetch(`${base}/api/v1/placement/questions`);
     assert.equal(qRes.status, 200);
-    const qData = (await qRes.json()) as { questions: { id: string }[] };
-    assert.equal(qData.questions.length, 8);
+    const qData = (await qRes.json()) as { questions: { id: string; tier: string }[] };
+    assert.equal(qData.questions.length, 12);
+    assert.deepEqual([...new Set(qData.questions.map((q) => q.tier))], ['A1', 'A2', 'B1', 'B2']);
 
     const subRes = await fetch(`${base}/api/v1/placement/submit`, {
       method: 'POST',
@@ -153,17 +226,24 @@ test('Express REST API end-to-end health, bootstrap, topics & practice', async (
       body: JSON.stringify({
         answers: [
           { questionId: 'pt-1', answer: 'Muchas gracias' },
-          { questionId: 'pt-2', answer: "de l'eau" },
-          { questionId: 'pt-3', answer: "l'hôtel" },
-          { questionId: 'pt-4', answer: "J'ai faim" },
-          { questionId: 'pt-5', answer: '' },
+          { questionId: 'pt-2', answer: "l'hôtel" },
+          { questionId: 'pt-3', answer: "J'ai faim" },
+          { questionId: 'pt-4', answer: 'Je ne suis pas prêt' },
+          { questionId: 'pt-5', answer: 'Pasado (ayer fui a la estación)' },
+          { questionId: 'pt-6', answer: "Bonjour, je voudrais un croissant, s'il vous plaît" },
+          { questionId: 'pt-7', answer: '' },
         ],
       }),
     });
     assert.equal(subRes.status, 200);
-    const subData = (await subRes.json()) as { result: { level: string; score: number }; pointsAwarded: number };
-    assert.equal(subData.result.level, 'A0+');
-    assert.equal(subData.result.score, 4);
+    const subData = (await subRes.json()) as {
+      result: { level: string; score: number; levelBreakdown: unknown[]; review: unknown[] };
+      pointsAwarded: number;
+    };
+    assert.equal(subData.result.level, 'A2');
+    assert.equal(subData.result.score, 6);
+    assert.equal(subData.result.levelBreakdown.length, 4);
+    assert.equal(subData.result.review.length, 12);
     assert.equal(subData.pointsAwarded, 2);
 
     const sessRes = await fetch(`${base}/api/v1/practice/session`, {
@@ -172,8 +252,23 @@ test('Express REST API end-to-end health, bootstrap, topics & practice', async (
       body: JSON.stringify({ topicId: 'casa' }),
     });
     assert.equal(sessRes.status, 200);
-    const sess = (await sessRes.json()) as { totalSteps: number };
-    assert.equal(sess.totalSteps, 5);
+    const sess = (await sessRes.json()) as { totalSteps: number; steps: { wordId: string }[] };
+    assert.equal(sess.totalSteps, 10);
+    assert.equal(new Set(sess.steps.map((s) => s.wordId)).size, 10);
+
+    const cardsRes = await fetch(`${base}/api/v1/fsrs/cards?due=true`);
+    assert.equal(cardsRes.status, 200);
+    const cardsData = (await cardsRes.json()) as { cards: { card: { id: string } }[] };
+    assert.ok(cardsData.cards.length > 0);
+    const revRes = await fetch(`${base}/api/v1/fsrs/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cardId: cardsData.cards[0].card.id, rating: 3 }),
+    });
+    assert.equal(revRes.status, 200);
+    const revData = (await revRes.json()) as { card: { phonetics: { fullIpa: string } }; dueCount: number };
+    assert.ok(revData.card.phonetics.fullIpa.length > 0);
+    assert.equal(typeof revData.dueCount, 'number');
   } finally {
     server.close();
     await st.close();
