@@ -16,6 +16,7 @@ interface CompilerViewProps {
   sensory: SensoryPrefs;
   onSpeak: (text: string) => void;
   onAchievementsUpdate: (all: Achievement[], newly: Achievement[]) => void;
+  onBackHome?: () => void;
 }
 
 const PRESET_PHRASES = [
@@ -31,6 +32,7 @@ export function CompilerView({
   sensory,
   onSpeak,
   onAchievementsUpdate,
+  onBackHome,
 }: CompilerViewProps) {
   const [tool, setTool] = useState<'phonetics' | 'conjugator' | 'articles'>('phonetics');
 
@@ -101,6 +103,13 @@ export function CompilerView({
 
   return (
     <div>
+      {onBackHome && (
+        <div style={{ marginBottom: 14 }}>
+          <button type="button" className="btn btn-quiet" onClick={onBackHome}>
+            Volver a Aprender
+          </button>
+        </div>
+      )}
       <div className="page-header">
         <h1>Pronunciación y reglas</h1>
         <p>

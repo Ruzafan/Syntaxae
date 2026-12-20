@@ -62,9 +62,55 @@ export function App() {
   const [activeSession, setActiveSession] = useState<PracticeSession | null>(null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const checkedInRef = useRef(false);
 
-  const { speak, stop } = useSpeech(sensory.silentMode, sensory.speechRate);
+  const { speak, stop, voiceNotice, clearNotice } = useSpeech(sensory.silentMode, sensory.speechRate);
+
+  const pushHistory = useCallback(() => {
+    try {
+      window.history.pushState({ syntaxe: true }, '');
+    } catch {
+      // Ignore restricted history environments
+    }
+  }, []);
+
+  // Support Android/mobile Back button cleanly inside the PWA
+  useEffect(() => {
+    const onPopState = () => {
+      if (levelTestQuestions) {
+        setLevelTestQuestions(null);
+        return;
+      }
+      if (activeSession) {
+        setActiveSession(null);
+        return;
+      }
+      if (activeModuleId) {
+        setActiveModuleId(null);
+        return;
+      }
+      if (tab !== 'home') {
+        setTab('home');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [levelTestQuestions, activeSession, activeModuleId, tab]);
+
+  const navigateTab = useCallback(
+    (next: Tab) => {
+      setActionError('');
+      if (next !== tab || activeModuleId || activeSession || levelTestQuestions) {
+        pushHistory();
+      }
+      setActiveSession(null);
+      setLevelTestQuestions(null);
+      setActiveModuleId(null);
+      setTab(next);
+    },
+    [tab, activeModuleId, activeSession, levelTestQuestions, pushHistory]
+  );
 
   const enqueueNotices = useCallback((notices: ToastNotice[]) => {
     if (!notices || notices.length === 0) return;
@@ -193,20 +239,34 @@ export function App() {
 
   const handleStartPractice = async (topicId: string) => {
     setLoadingSession(true);
+    setActionError('');
     try {
       const sess = await api.startPracticeSession(topicId);
+      pushHistory();
       setActiveSession(sess);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? `No se pudo iniciar la práctica: ${err.message}`
+          : 'Sin conexión. Intenta iniciar la práctica de nuevo.'
+      );
     } finally {
       setLoadingSession(false);
     }
   };
 
   const handleStartLevelTest = async () => {
+    setActionError('');
     try {
       const res = await api.getPlacementQuestions();
+      pushHistory();
       setLevelTestQuestions(res.questions);
-    } catch {
-      // ignore transient error
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? `No se pudo abrir el examen de nivel: ${err.message}`
+          : 'Sin conexión. Intenta abrir el examen de nuevo.'
+      );
     }
   };
 
@@ -270,12 +330,12 @@ export function App() {
       id: 'achievements',
       label: 'Logros',
       icon: <TrophyIcon size={19} />,
-      badge: `${unlockedCount}/${achievements.length || 29}`,
+      badge: `${unlockedCount}/${achievements.length || 32}`,
     },
   ];
 
   const extraTools: { id: 'guides' | 'pronunciation' | 'readings' | 'golab'; label: string; icon: ReactNode }[] = [
-    { id: 'guides', label: 'Guías M0–M6', icon: <PathIcon size={15} /> },
+    { id: 'guides', label: 'Guías A0–B2', icon: <PathIcon size={15} /> },
     { id: 'pronunciation', label: 'Pronunciación', icon: <SoundIcon size={15} /> },
     { id: 'readings', label: 'Lecturas', icon: <BookIcon size={15} /> },
     { id: 'golab', label: 'Motor Node.js', icon: <CpuIcon size={15} /> },
@@ -305,11 +365,7 @@ export function App() {
                 type="button"
                 className="nav-btn"
                 aria-current={!isPracticing && tab === item.id ? 'page' : undefined}
-                onClick={() => {
-                  setActiveSession(null);
-                  setActiveModuleId(null);
-                  setTab(item.id);
-                }}
+                onClick={() => navigateTab(item.id)}
               >
                 <span className="nav-btn-lead">
                   {item.icon}
@@ -330,11 +386,7 @@ export function App() {
               type="button"
               className="nav-secondary-link"
               aria-current={!isPracticing && tab === tool.id ? 'page' : undefined}
-              onClick={() => {
-                setActiveSession(null);
-                setActiveModuleId(null);
-                setTab(tool.id);
-              }}
+              onClick={() => navigateTab(tool.id)}
             >
               {tool.icon}
               <span>{tool.label}</span>
@@ -405,6 +457,22 @@ export function App() {
         )}
 
         <main className={`stage ${isPracticing ? 'stage--focus' : ''}`}>
+          {voiceNotice && !sensory.silentMode && (
+            <div className="voice-notice-bar" role="status" aria-live="polite">
+              <span>{voiceNotice}</span>
+              <button type="button" className="voice-notice-close" onClick={clearNotice} aria-label="Cerrar aviso de audio">
+                Entendido
+              </button>
+            </div>
+          )}
+          {actionError && (
+            <div className="diag-box diag-box--err" role="alert" style={{ marginTop: 0, marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <span>{actionError}</span>
+              <button type="button" className="voice-notice-close" onClick={() => setActionError('')}>
+                Cerrar
+              </button>
+            </div>
+          )}
           {error ? (
             <div className="panel">
               <h1 className="section-heading">Sin conexión local</h1>
@@ -425,6 +493,13 @@ export function App() {
               onStartRecommended={(tid) => {
                 setLevelTestQuestions(null);
                 void handleStartPractice(tid);
+              }}
+              onOpenModule={(moduleId) => {
+                setLevelTestQuestions(null);
+                setActiveSession(null);
+                setActiveModuleId(moduleId);
+                pushHistory();
+                setTab('guides');
               }}
             />
           ) : activeSession ? (
@@ -455,9 +530,14 @@ export function App() {
                   onSelectTopic={(id) => void handleSelectTopic(id)}
                   onStartPractice={(id) => void handleStartPractice(id)}
                   onStartLevelTest={() => void handleStartLevelTest()}
-                  onGoToReview={() => setTab('review')}
-                  onGoToAchievements={() => setTab('achievements')}
-                  onOpenExtra={(view) => setTab(view)}
+                  onOpenModule={(moduleId) => {
+                    pushHistory();
+                    setActiveModuleId(moduleId);
+                    setTab('guides');
+                  }}
+                  onGoToReview={() => navigateTab('review')}
+                  onGoToAchievements={() => navigateTab('achievements')}
+                  onOpenExtra={(view) => navigateTab(view)}
                 />
               )}
 
@@ -467,6 +547,8 @@ export function App() {
                   onSpeak={speak}
                   onDueCountChange={setDueCount}
                   onAchievementsUpdate={handleAchievementsUpdate}
+                  onGoToHome={() => navigateTab('home')}
+                  onGoToReadings={() => navigateTab('readings')}
                 />
               )}
 
@@ -480,17 +562,14 @@ export function App() {
                   progress={data.progress}
                   activeModuleId={activeModuleId}
                   sensory={sensory}
-                  onSelectModule={setActiveModuleId}
+                  onSelectModule={(id) => {
+                    if (id) pushHistory();
+                    setActiveModuleId(id);
+                  }}
                   onSpeak={speak}
                   onCompleteModule={handleCompleteModule}
-                  onGoToReview={() => {
-                    setActiveModuleId(null);
-                    setTab('review');
-                  }}
-                  onBackHome={() => {
-                    setActiveModuleId(null);
-                    setTab('home');
-                  }}
+                  onGoToReview={() => navigateTab('review')}
+                  onBackHome={() => navigateTab('home')}
                 />
               )}
 
@@ -500,20 +579,23 @@ export function App() {
                   sensory={sensory}
                   onSpeak={speak}
                   onAchievementsUpdate={handleAchievementsUpdate}
+                  onBackHome={() => navigateTab('home')}
                 />
               )}
 
               {tab === 'readings' && (
                 <ReaderView
                   readings={data.readings}
+                  readingsVisited={data.readingsVisited}
                   sensory={sensory}
                   onSpeak={speak}
                   onCardAdded={setDueCount}
                   onAchievementsUpdate={handleAchievementsUpdate}
+                  onBackHome={() => navigateTab('home')}
                 />
               )}
 
-              {tab === 'golab' && <GoLabView onBack={() => setTab('home')} />}
+              {tab === 'golab' && <GoLabView onBack={() => navigateTab('home')} />}
             </>
           )}
         </main>
@@ -528,10 +610,7 @@ export function App() {
               type="button"
               className="mobile-tab-btn"
               aria-current={tab === item.id ? 'page' : undefined}
-              onClick={() => {
-                setActiveModuleId(null);
-                setTab(item.id);
-              }}
+              onClick={() => navigateTab(item.id)}
             >
               <span className="mobile-tab-icon-pill">{item.icon}</span>
               <span>{item.label}</span>
