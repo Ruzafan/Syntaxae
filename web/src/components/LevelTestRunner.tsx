@@ -165,6 +165,8 @@ export function LevelTestRunner({
                 className="btn btn-quiet"
                 onClick={() => {
                   setResult(null);
+                  setShowReview(false);
+                  setError('');
                   setIdx(0);
                   setAnswers({});
                   setSelected('');

@@ -132,7 +132,10 @@ export function LessonRunner({
     if (!answer.trim()) return;
 
     if (currentEx.type === 'choice') {
-      const ok = currentEx.accepted.includes(answer);
+      const norm = (s: string) =>
+        s.normalize('NFC').replace(/[\u2018\u2019\u2032`]/g, "'").replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      const normAns = norm(answer);
+      const ok = currentEx.accepted.some((acc) => norm(acc) === normAns);
       const localDiag: SyntaxDiagnostic = {
         passed: ok,
         exact: ok,

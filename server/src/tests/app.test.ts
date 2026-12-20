@@ -216,22 +216,46 @@ test('Express REST API end-to-end health, bootstrap, A0-B2 placement & 10-step p
 
     const qRes = await fetch(`${base}/api/v1/placement/questions`);
     assert.equal(qRes.status, 200);
-    const qData = (await qRes.json()) as { questions: { id: string; tier: string }[] };
+    const qData = (await qRes.json()) as { questions: { id: string; tier: string; options: string[] }[] };
     assert.equal(qData.questions.length, 12);
     assert.deepEqual([...new Set(qData.questions.map((q) => q.tier))], ['A1', 'A2', 'B1', 'B2']);
+    assert.ok(qData.questions.every((q) => q.id.startsWith('v2-pt-')));
 
-    const subRes = await fetch(`${base}/api/v1/placement/submit`, {
+    // Regression: legacy v1 8-question payload (from cached client tab) must still score 8/8 instead of 2/12
+    const legacySubRes = await fetch(`${base}/api/v1/placement/submit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         answers: [
           { questionId: 'pt-1', answer: 'Muchas gracias' },
-          { questionId: 'pt-2', answer: "l'hôtel" },
-          { questionId: 'pt-3', answer: "J'ai faim" },
-          { questionId: 'pt-4', answer: 'Je ne suis pas prêt' },
-          { questionId: 'pt-5', answer: 'Pasado (ayer fui a la estación)' },
+          { questionId: 'pt-2', answer: "de l'eau" },
+          { questionId: 'pt-3', answer: "l'hôtel" },
+          { questionId: 'pt-4', answer: "J'ai faim" },
+          { questionId: 'pt-5', answer: 'Je ne suis pas prêt' },
           { questionId: 'pt-6', answer: "Bonjour, je voudrais un croissant, s'il vous plaît" },
-          { questionId: 'pt-7', answer: '' },
+          { questionId: 'pt-7', answer: 'Je vais apprendre le français' },
+          { questionId: 'pt-8', answer: 'Trabajo en casa porque es tranquilo' },
+        ],
+      }),
+    });
+    assert.equal(legacySubRes.status, 200);
+    const legacyData = (await legacySubRes.json()) as { result: { score: number; total: number } };
+    assert.equal(legacyData.result.score, 8);
+    assert.equal(legacyData.result.total, 8);
+
+    // Regression: v2 scoring accepts curly apostrophes and non-breaking spaces
+    const subRes = await fetch(`${base}/api/v1/placement/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        answers: [
+          { questionId: 'v2-pt-1', answer: 'Muchas\u00a0gracias' },
+          { questionId: 'v2-pt-2', answer: 'l’hôtel' },
+          { questionId: 'v2-pt-3', answer: 'J’ai faim' },
+          { questionId: 'v2-pt-4', answer: 'Je ne suis pas prêt' },
+          { questionId: 'v2-pt-5', answer: 'Pasado (ayer fui a la estación)' },
+          { questionId: 'v2-pt-6', answer: 'Bonjour, je voudrais un croissant, s’il vous plaît' },
+          { questionId: 'v2-pt-7', answer: '' },
         ],
       }),
     });
@@ -244,7 +268,7 @@ test('Express REST API end-to-end health, bootstrap, A0-B2 placement & 10-step p
     assert.equal(subData.result.score, 6);
     assert.equal(subData.result.levelBreakdown.length, 4);
     assert.equal(subData.result.review.length, 12);
-    assert.equal(subData.pointsAwarded, 2);
+    assert.equal(subData.pointsAwarded, 0); // already awarded on first completion above
 
     const sessRes = await fetch(`${base}/api/v1/practice/session`, {
       method: 'POST',
