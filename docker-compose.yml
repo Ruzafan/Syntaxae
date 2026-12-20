@@ -1,0 +1,36 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: syntaxe
+      MYSQL_USER: syntaxe
+      MYSQL_PASSWORD: syntaxe_local_pass
+      MYSQL_ROOT_PASSWORD: syntaxe_root_pass
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-usyntaxe", "-psyntaxe_local_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  syntaxe:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: syntaxe
+      DB_PASSWORD: syntaxe_local_pass
+      DB_NAME: syntaxe
+      TZ: Europe/Madrid
+
+volumes:
+  mysql_data:

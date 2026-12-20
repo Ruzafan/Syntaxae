@@ -1,0 +1,231 @@
+:root {
+  /* Palette: Atelier Crème & Or — Warm Ivory, Bordeaux Sienne, Champagne Gold & Warm Olive (WCAG AA/AAA) */
+  --bg-canvas: #faf6f0;
+  --bg-surface: #fffdf9;
+  --bg-low: #f4ede3;
+  --bg-subtle: #ede3d5;
+  --bg-well: #f5efe6;
+  --border-subtle: #e6dacb;
+  --border-strong: #cbbaa6;
+
+  /* Espresso Inks */
+  --ink-primary: #2a201b;
+  --ink-secondary: #5c4c42;
+  --ink-muted: #766559;
+
+  /* Primary: Bordeaux Sienne */
+  --accent-primary: #7c3a2d;
+  --accent-primary-hover: #632b20;
+  --accent-soft: #f6e5dc;
+  --accent-soft-muted: #fbf1eb;
+  --accent-soft-ink: #471c14;
+  --accent-ink: #fffdf9;
+
+  /* Secondary & Champagne Gold (Loyalty & Achievements) */
+  --secondary: #755b4b;
+  --secondary-soft: #f2e8dc;
+  --secondary-soft-ink: #402e24;
+
+  --tertiary: #9b6418;
+  --tertiary-soft: #fbf0d9;
+  --tertiary-soft-ink: #5c3b07;
+
+  --gold-bg: #fbf0d9;
+  --gold-border: #dfc18a;
+  --gold-accent: #a6721a;
+  --gold-ink: #5c3b07;
+
+  --ach-bg: #fbf0d9;
+  --ach-border: #dfc18a;
+  --ach-accent: #a6721a;
+  --ach-ink: #5c3b07;
+
+  /* Hero CTA Wash: Champagne Silk */
+  --hero-bg: linear-gradient(135deg, #fffdf9 0%, #f7ebdd 100%);
+  --hero-border: #e3ceb4;
+
+  /* 5 Topics in Warm Harmony */
+  --topic-casa-bg: #f9eedb;
+  --topic-casa-ink: #5e3e11;
+  --topic-casa-ring: #a6721a;
+
+  --topic-amigos-bg: #f8e5de;
+  --topic-amigos-ink: #63281d;
+  --topic-amigos-ring: #9e4635;
+
+  --topic-francia-bg: #e9edf3;
+  --topic-francia-ink: #283b54;
+  --topic-francia-ring: #49658a;
+
+  --topic-comida-bg: #eaf0e3;
+  --topic-comida-ink: #2f4d28;
+  --topic-comida-ring: #4c7341;
+
+  --topic-libre-bg: #f2e7ed;
+  --topic-libre-ink: #562c42;
+  --topic-libre-ring: #874a69;
+
+  /* Semantic linguistic roles */
+  --role-subject: #7c3a2d;
+  --role-subject-bg: #f6e5dc;
+  --role-verb: #2f4d28;
+  --role-verb-bg: #eaf0e3;
+  --role-article: #562c42;
+  --role-article-bg: #f2e7ed;
+  --role-negation: #9e2a2b;
+  --role-negation-bg: #fceae6;
+  --role-connector: #6c4609;
+  --role-connector-bg: #fbf0d9;
+  --role-pragmatic: #283b54;
+  --role-pragmatic-bg: #e9edf3;
+  --role-object: #5c4c42;
+  --role-object-bg: #ede3d5;
+
+  /* Phonetic states */
+  --phon-digraph: #7c3a2d;
+  --phon-digraph-bg: #f6e5dc;
+  --phon-nasal: #562c42;
+  --phon-nasal-bg: #f2e7ed;
+  --phon-trap: #6c4609;
+  --phon-trap-bg: #fbf0d9;
+  --phon-silent: #766559;
+  --phon-silent-bg: #ede3d5;
+
+  /* Status (Warm Olive reserved for success) */
+  --ok-bg: #e9f0e3;
+  --ok-ink: #2e5732;
+  --warn-bg: #fbf0d9;
+  --warn-ink: #6c4609;
+  --err-bg: #fceae6;
+  --err-ink: #9e2a2b;
+
+  /* Typography */
+  --font-display: 'Alegreya', Georgia, serif;
+  --font-sans: 'Alegreya Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Source Code Pro', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  /* Geometry & Warm Shadows */
+  --rail-width: 232px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+  --motion-fast: 150ms ease;
+  --shadow-card: 0 2px 10px rgba(42, 32, 27, 0.04);
+  --shadow-hero: 0 8px 24px rgba(124, 58, 45, 0.07);
+  --shadow-toast: 0 10px 28px rgba(42, 32, 27, 0.14);
+}
+
+[data-theme='dark'] {
+  /* Noche de Café / Nogal Oscuro — Warm Espresso Slate */
+  --bg-canvas: #171311;
+  --bg-surface: #211b18;
+  --bg-low: #28211d;
+  --bg-subtle: #312823;
+  --bg-well: #1c1714;
+  --border-subtle: #3d322c;
+  --border-strong: #594a41;
+
+  --ink-primary: #f5efe8;
+  --ink-secondary: #c9bcb2;
+  --ink-muted: #a09186;
+
+  --accent-primary: #e0967e;
+  --accent-primary-hover: #ecab96;
+  --accent-soft: #3b241e;
+  --accent-soft-muted: #311f1a;
+  --accent-soft-ink: #f8ddd4;
+  --accent-ink: #1e120e;
+
+  --secondary: #bfa99a;
+  --secondary-soft: #2e241f;
+  --secondary-soft-ink: #eaded4;
+
+  --tertiary: #e5ba6b;
+  --tertiary-soft: #342916;
+  --tertiary-soft-ink: #f7dfaa;
+
+  --gold-bg: #342916;
+  --gold-border: #614b24;
+  --gold-accent: #e5ba6b;
+  --gold-ink: #f7dfaa;
+
+  --ach-bg: #342916;
+  --ach-border: #614b24;
+  --ach-accent: #e5ba6b;
+  --ach-ink: #f7dfaa;
+
+  --hero-bg: linear-gradient(135deg, #241d19 0%, #30241d 100%);
+  --hero-border: #4d3a2f;
+
+  --topic-casa-bg: #352a18;
+  --topic-casa-ink: #f5dca8;
+  --topic-casa-ring: #e5ba6b;
+
+  --topic-amigos-bg: #3b231d;
+  --topic-amigos-ink: #f7d1c6;
+  --topic-amigos-ring: #e0967e;
+
+  --topic-francia-bg: #222b38;
+  --topic-francia-ink: #cad8ec;
+  --topic-francia-ring: #8fb0d9;
+
+  --topic-comida-bg: #233022;
+  --topic-comida-ink: #c9e3c2;
+  --topic-comida-ring: #8fc286;
+
+  --topic-libre-bg: #35222d;
+  --topic-libre-ink: #ebcbd9;
+  --topic-libre-ring: #d194b0;
+
+  --role-subject: #e8a58f;
+  --role-subject-bg: #3b241e;
+  --role-verb: #95ce97;
+  --role-verb-bg: #202f21;
+  --role-article: #e2b2c8;
+  --role-article-bg: #35222d;
+  --role-negation: #f5a3a3;
+  --role-negation-bg: #3e1f1e;
+  --role-connector: #f2c97d;
+  --role-connector-bg: #342916;
+  --role-pragmatic: #adc7e8;
+  --role-pragmatic-bg: #222b38;
+  --role-object: #d4c8be;
+  --role-object-bg: #312823;
+
+  --phon-digraph: #e8a58f;
+  --phon-digraph-bg: #3b241e;
+  --phon-nasal: #e2b2c8;
+  --phon-nasal-bg: #35222d;
+  --phon-trap: #f2c97d;
+  --phon-trap-bg: #342916;
+  --phon-silent: #a09186;
+  --phon-silent-bg: #28211d;
+
+  --ok-bg: #202f21;
+  --ok-ink: #95ce97;
+  --warn-bg: #342916;
+  --warn-ink: #f2c97d;
+  --err-bg: #3e1f1e;
+  --err-ink: #f5a3a3;
+
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.24);
+  --shadow-hero: 0 8px 26px rgba(0, 0, 0, 0.32);
+  --shadow-toast: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
