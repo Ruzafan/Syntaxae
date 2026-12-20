@@ -5,6 +5,7 @@ import path from 'node:path';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { CurriculumCatalog } from './curriculum.js';
 import { FSRSScheduler, type FSRSCard, type IntervalPreview, type Rating } from './fsrs.js';
+import { evaluatePlacement, type PlacementResult, type PlacementSubmissionItem } from './placement.js';
 import { VocabCatalog, validatePracticeAnswer, type PracticeSession, type StepType } from './vocab.js';
 
 export interface SensoryPrefs {
@@ -127,6 +128,7 @@ export interface UserState {
   phraseBuildsCorrect: number;
   checkInDays: Record<string, string>;
   totalPoints: number;
+  placement?: PlacementResult;
 }
 
 export interface StoreConfig {
@@ -302,6 +304,49 @@ export class SyntaxeStore {
 
   achievements(): Achievement[] {
     return this.buildAchievements();
+  }
+
+  placement(): PlacementResult | null {
+    return this.state.placement ? structuredClone(this.state.placement) : null;
+  }
+
+  async submitPlacement(
+    answers: PlacementSubmissionItem[],
+    now: Date = new Date()
+  ): Promise<{
+    result: PlacementResult;
+    pointsAwarded: number;
+    loyalty: LoyaltyStatus;
+    achievements: Achievement[];
+    newlyUnlocked: Achievement[];
+  }> {
+    this.ensureDailyCheckIn(now);
+    const firstTime = !this.state.placement;
+    const result = evaluatePlacement(answers, now);
+    this.state.placement = result;
+
+    let pointsAwarded = 0;
+    if (firstTime) {
+      this.state.totalPoints += 2;
+      pointsAwarded = 2;
+    }
+
+    // If the user hasn't picked a focus topic yet, preselect the recommended one!
+    if (this.state.selectedTopics.length === 0 && this.vocabCat.getTopic(result.recommendedTopic)) {
+      this.state.selectedTopics = [result.recommendedTopic];
+    }
+
+    const newlyUnlocked = this.evaluateAchievements(now);
+    this.state.updatedAt = now.toISOString();
+    await this.persist();
+
+    return {
+      result,
+      pointsAwarded,
+      loyalty: this.buildLoyalty(now),
+      achievements: this.buildAchievements(),
+      newlyUnlocked,
+    };
   }
 
   listTopics(): { topics: TopicSummary[]; selectedTopics: string[] } {
@@ -702,6 +747,7 @@ export class SyntaxeStore {
       { id: 'first_phrase_built', title: 'Primera frase armada', desc: 'Acierta tu primer ejercicio de ordenar frase.', category: 'Práctica', current: clamp(phraseBuilds, 1), target: 1, met: phraseBuilds >= 1 },
       { id: 'review_20', title: 'Memoria firme', desc: 'Acumula 20 tarjetas repasadas a tu ritmo.', category: 'Memoria', current: clamp(reviewsCount, 20), target: 20, met: reviewsCount >= 20 },
       { id: 'readings_all_4', title: 'Lector en francés', desc: 'Explora las 4 lecturas guiadas.', category: 'Exploración', current: clamp(readingsCount, 4), target: 4, met: readingsCount >= 4 },
+      { id: 'level_test_done', title: 'Nivel descubierto', desc: 'Completa el test de nivel para conocer tu punto de partida.', category: 'Exploración', current: b2i(Boolean(this.state.placement)), target: 1, met: Boolean(this.state.placement) },
     ];
 
     return defs.map((d) => {
@@ -800,6 +846,7 @@ export class SyntaxeStore {
         practice_sessions_completed INT NOT NULL DEFAULT 0,
         phrase_builds_correct INT NOT NULL DEFAULT 0,
         total_points INT NOT NULL DEFAULT 0,
+        placement_json TEXT NULL,
         updated_at VARCHAR(40) NOT NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       `CREATE TABLE IF NOT EXISTS syntaxe_modules (
@@ -858,6 +905,12 @@ export class SyntaxeStore {
     for (const sql of statements) {
       await this.pool.query(sql);
     }
+    // Safe migration for existing MySQL tables created before placement_json was added
+    try {
+      await this.pool.query('ALTER TABLE syntaxe_profile ADD COLUMN placement_json TEXT NULL');
+    } catch {
+      // Column already exists
+    }
   }
 
   private async loadFromMySQL(): Promise<void> {
@@ -873,6 +926,7 @@ export class SyntaxeStore {
     this.state.practiceSessionsCompleted = Number(p.practice_sessions_completed) || 0;
     this.state.phraseBuildsCorrect = Number(p.phrase_builds_correct) || 0;
     this.state.totalPoints = Number(p.total_points) || 0;
+    this.state.placement = p.placement_json ? JSON.parse(String(p.placement_json)) : undefined;
     this.state.updatedAt = String(p.updated_at || new Date().toISOString());
 
     const [mods] = await this.pool.query<RowDataPacket[]>('SELECT * FROM syntaxe_modules');
@@ -958,8 +1012,8 @@ export class SyntaxeStore {
 
       await conn.query(
         `REPLACE INTO syntaxe_profile
-         (id, version, sensory_json, selected_topics_json, phonetics_checks, practice_sessions_completed, phrase_builds_correct, total_points, updated_at)
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, version, sensory_json, selected_topics_json, phonetics_checks, practice_sessions_completed, phrase_builds_correct, total_points, placement_json, updated_at)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           snap.version,
           JSON.stringify(snap.sensory),
@@ -968,6 +1022,7 @@ export class SyntaxeStore {
           snap.practiceSessionsCompleted,
           snap.phraseBuildsCorrect,
           snap.totalPoints,
+          snap.placement ? JSON.stringify(snap.placement) : null,
           snap.updatedAt,
         ]
       );

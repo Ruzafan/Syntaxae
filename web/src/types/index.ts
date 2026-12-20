@@ -216,6 +216,48 @@ export interface PracticeAnswerResponse {
   newlyUnlocked: Achievement[];
 }
 
+export type PlacementLevelCode = 'A0' | 'A0+' | 'A1' | 'A1+';
+
+export interface PlacementQuestion {
+  id: string;
+  order: number;
+  tier: PlacementLevelCode;
+  skill: string;
+  prompt: string;
+  frenchText?: string;
+  ipa?: string;
+  options: string[];
+}
+
+export interface SkillBreakdown {
+  skill: string;
+  correct: number;
+  total: number;
+}
+
+export interface PlacementResult {
+  level: PlacementLevelCode;
+  label: string;
+  summary: string;
+  score: number;
+  total: number;
+  recommendedTopic: string;
+  recommendedTopicTitle: string;
+  recommendedModule: string;
+  breakdown: SkillBreakdown[];
+  completedAt: string;
+}
+
+export interface PlacementSubmitResponse {
+  result: PlacementResult;
+  pointsAwarded: number;
+  loyalty: LoyaltyStatus;
+  achievements: Achievement[];
+  newlyUnlocked: Achievement[];
+  topics: TopicSummary[];
+  selectedTopics: string[];
+}
+
 export interface BootstrapResponse {
   modules: Module[];
   readings: Reading[];
@@ -223,6 +265,7 @@ export interface BootstrapResponse {
   topics: TopicSummary[];
   selectedTopics: string[];
   loyalty: LoyaltyStatus;
+  placement?: PlacementResult | null;
   progress: Record<string, ModuleProgress>;
   sensory: SensoryPrefs;
   achievements: Achievement[];

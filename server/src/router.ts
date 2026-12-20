@@ -8,6 +8,7 @@ import { CurriculumCatalog } from './curriculum.js';
 import type { Rating } from './fsrs.js';
 import { conjugatePresent, listKnownVerbs, resolveArticle } from './morphology.js';
 import { compilePhrase } from './phonetics.js';
+import { getPlacementQuestions, type PlacementSubmissionItem } from './placement.js';
 import { SyntaxeStore, type SensoryPrefs } from './store.js';
 import { checkSyntax } from './syntax.js';
 import type { StepType } from './vocab.js';
@@ -66,6 +67,7 @@ export function createApp(
       topics,
       selectedTopics,
       loyalty: store.loyalty(now),
+      placement: store.placement(),
       progress: snap.modules,
       sensory: snap.sensory,
       achievements: store.achievements(),
@@ -271,6 +273,31 @@ export function createApp(
       res.json({
         ...result,
         achievements: store.achievements(),
+      });
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err) });
+    }
+  });
+
+  // Placement / Level Test (A0 -> A1+)
+  app.get('/api/v1/placement/questions', (_req, res) => {
+    res.json({
+      questions: getPlacementQuestions(),
+      currentResult: store.placement(),
+    });
+  });
+
+  app.post('/api/v1/placement/submit', async (req, res) => {
+    try {
+      const answers = Array.isArray(req.body?.answers)
+        ? (req.body.answers as PlacementSubmissionItem[])
+        : [];
+      const payload = await store.submitPlacement(answers);
+      const { topics, selectedTopics } = store.listTopics();
+      res.json({
+        ...payload,
+        topics,
+        selectedTopics,
       });
     } catch (err) {
       res.status(500).json({ error: errorMessage(err) });

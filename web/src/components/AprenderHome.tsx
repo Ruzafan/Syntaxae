@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Achievement, LoyaltyStatus, TopicSummary } from '../types';
+import type { Achievement, LoyaltyStatus, PlacementResult, TopicSummary } from '../types';
 import {
   BookIcon,
   CheckCircleIcon,
@@ -17,11 +17,13 @@ interface AprenderHomeProps {
   topics: TopicSummary[];
   selectedTopics: string[];
   loyalty: LoyaltyStatus | null;
+  placement: PlacementResult | null;
   achievements: Achievement[];
   dueCount: number;
   loadingSession: boolean;
   onSelectTopic: (topicId: string) => void;
   onStartPractice: (topicId: string) => void;
+  onStartLevelTest: () => void;
   onGoToReview: () => void;
   onGoToAchievements: () => void;
   onOpenExtra: (view: 'guides' | 'pronunciation' | 'readings' | 'golab') => void;
@@ -41,11 +43,13 @@ export function AprenderHome({
   topics,
   selectedTopics,
   loyalty,
+  placement,
   achievements,
   dueCount,
   loadingSession,
   onSelectTopic,
   onStartPractice,
+  onStartLevelTest,
   onGoToReview,
   onGoToAchievements,
   onOpenExtra,
@@ -103,6 +107,34 @@ export function AprenderHome({
           </div>
         </section>
       )}
+
+      {/* Compact Level Test Strip */}
+      <section className="level-strip" aria-label="Test de nivel">
+        {placement ? (
+          <>
+            <div className="level-strip-info">
+              <span className="level-mini-pill">Nivel {placement.level}</span>
+              <strong>{placement.label}</strong>
+              <span className="loyalty-days tabular-nums">
+                · {placement.score}/{placement.total}
+              </span>
+            </div>
+            <button type="button" className="warm-link" onClick={onStartLevelTest}>
+              Repetir test
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="level-strip-info">
+              <strong>¿Cuál es tu nivel de francés?</strong>
+              <span className="loyalty-days">· 8 preguntas rápidas</span>
+            </div>
+            <button type="button" className="btn btn-quiet" onClick={onStartLevelTest}>
+              Hacer test (2 min)
+            </button>
+          </>
+        )}
+      </section>
 
       {/* Warm CTA Card */}
       <section className="warm-cta-card" aria-label="Práctica rápida">

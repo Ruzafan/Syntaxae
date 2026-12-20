@@ -7,6 +7,9 @@ import type {
   GoTelemetry,
   LoyaltyStatus,
   PhraseAnalysis,
+  PlacementQuestion,
+  PlacementResult,
+  PlacementSubmitResponse,
   PracticeAnswerResponse,
   PracticeSession,
   PracticeStepType,
@@ -132,6 +135,18 @@ export const api = {
       newlyUnlocked: Achievement[];
     }>('/api/v1/loyalty/checkin', {
       method: 'POST',
+    }),
+
+  getPlacementQuestions: () =>
+    request<{
+      questions: PlacementQuestion[];
+      currentResult: PlacementResult | null;
+    }>('/api/v1/placement/questions'),
+
+  submitPlacement: (answers: { questionId: string; answer: string }[]) =>
+    request<PlacementSubmitResponse>('/api/v1/placement/submit', {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
     }),
 
   startPracticeSession: (topicId?: string) =>

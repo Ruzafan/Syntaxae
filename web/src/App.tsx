@@ -14,6 +14,7 @@ import {
   TranslateIcon,
   TrophyIcon,
 } from './components/Icons';
+import { LevelTestRunner } from './components/LevelTestRunner';
 import { MicroPracticeRunner } from './components/MicroPracticeRunner';
 import { ReaderView } from './components/ReaderView';
 import { ReviewView } from './components/ReviewView';
@@ -23,6 +24,9 @@ import type {
   Achievement,
   BootstrapResponse,
   LoyaltyStatus,
+  PlacementQuestion,
+  PlacementResult,
+  PlacementSubmitResponse,
   PracticeAnswerResponse,
   PracticeSession,
   SensoryPrefs,
@@ -49,6 +53,8 @@ export function App() {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [loyalty, setLoyalty] = useState<LoyaltyStatus | null>(null);
+  const [placement, setPlacement] = useState<PlacementResult | null>(null);
+  const [levelTestQuestions, setLevelTestQuestions] = useState<PlacementQuestion[] | null>(null);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const [dueCount, setDueCount] = useState(0);
@@ -101,6 +107,7 @@ export function App() {
       setTopics(boot.topics ?? []);
       setSelectedTopics(boot.selectedTopics ?? []);
       setLoyalty(boot.loyalty ?? null);
+      setPlacement(boot.placement ?? null);
       setAchievements(boot.achievements ?? []);
       setDueCount(boot.dueCount);
       setError('');
@@ -194,6 +201,22 @@ export function App() {
     }
   };
 
+  const handleStartLevelTest = async () => {
+    try {
+      const res = await api.getPlacementQuestions();
+      setLevelTestQuestions(res.questions);
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  const handleLevelTestCompleted = (res: PlacementSubmitResponse) => {
+    setPlacement(res.result);
+    setTopics(res.topics);
+    setSelectedTopics(res.selectedTopics);
+    handleAchievementsUpdate(res.achievements, res.newlyUnlocked ?? [], res.loyalty);
+  };
+
   const handlePracticeStepRecorded = useCallback(
     (res: PracticeAnswerResponse) => {
       setDueCount(res.dueCount);
@@ -247,7 +270,7 @@ export function App() {
       id: 'achievements',
       label: 'Logros',
       icon: <TrophyIcon size={19} />,
-      badge: `${unlockedCount}/${achievements.length || 28}`,
+      badge: `${unlockedCount}/${achievements.length || 29}`,
     },
   ];
 
@@ -258,7 +281,7 @@ export function App() {
     { id: 'golab', label: 'Motor Node.js', icon: <CpuIcon size={15} /> },
   ];
 
-  const isPracticing = Boolean(activeSession);
+  const isPracticing = Boolean(activeSession) || Boolean(levelTestQuestions);
 
   return (
     <div className="app-shell">
@@ -392,6 +415,18 @@ export function App() {
             </div>
           ) : !data ? (
             <div className="panel">Cargando...</div>
+          ) : levelTestQuestions ? (
+            <LevelTestRunner
+              questions={levelTestQuestions}
+              sensory={sensory}
+              onSpeak={speak}
+              onClose={() => setLevelTestQuestions(null)}
+              onCompleted={handleLevelTestCompleted}
+              onStartRecommended={(tid) => {
+                setLevelTestQuestions(null);
+                void handleStartPractice(tid);
+              }}
+            />
           ) : activeSession ? (
             <MicroPracticeRunner
               key={activeSession.sessionId}
@@ -413,11 +448,13 @@ export function App() {
                   topics={topics}
                   selectedTopics={selectedTopics}
                   loyalty={loyalty}
+                  placement={placement}
                   achievements={achievements}
                   dueCount={dueCount}
                   loadingSession={loadingSession}
                   onSelectTopic={(id) => void handleSelectTopic(id)}
                   onStartPractice={(id) => void handleStartPractice(id)}
+                  onStartLevelTest={() => void handleStartLevelTest()}
                   onGoToReview={() => setTab('review')}
                   onGoToAchievements={() => setTab('achievements')}
                   onOpenExtra={(view) => setTab(view)}

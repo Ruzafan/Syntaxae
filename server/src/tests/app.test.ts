@@ -74,7 +74,7 @@ test('store persists loyalty check-in, 28 achievements, topics and micro-session
     const vcat = new VocabCatalog();
     const st = await SyntaxeStore.create(cat, vcat, { jsonFallbackPath: filePath });
 
-    assert.equal(st.achievements().length, 28);
+    assert.equal(st.achievements().length, 29);
     assert.equal(st.listTopics().topics.length, 5);
 
     const check1 = await st.checkInToday();
@@ -134,13 +134,37 @@ test('Express REST API end-to-end health, bootstrap, topics & practice', async (
     const boot = (await bootRes.json()) as { modules: unknown[]; topics: unknown[]; achievements: unknown[] };
     assert.equal(boot.modules.length, 7);
     assert.equal(boot.topics.length, 5);
-    assert.equal(boot.achievements.length, 28);
+    assert.equal(boot.achievements.length, 29);
 
     const ciRes = await fetch(`${base}/api/v1/loyalty/checkin`, { method: 'POST' });
     assert.equal(ciRes.status, 200);
     const ci = (await ciRes.json()) as { checkedInNow: boolean; newlyUnlocked: unknown[] };
     assert.equal(ci.checkedInNow, true);
     assert.ok(Array.isArray(ci.newlyUnlocked));
+
+    const qRes = await fetch(`${base}/api/v1/placement/questions`);
+    assert.equal(qRes.status, 200);
+    const qData = (await qRes.json()) as { questions: { id: string }[] };
+    assert.equal(qData.questions.length, 8);
+
+    const subRes = await fetch(`${base}/api/v1/placement/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        answers: [
+          { questionId: 'pt-1', answer: 'Muchas gracias' },
+          { questionId: 'pt-2', answer: "de l'eau" },
+          { questionId: 'pt-3', answer: "l'hôtel" },
+          { questionId: 'pt-4', answer: "J'ai faim" },
+          { questionId: 'pt-5', answer: '' },
+        ],
+      }),
+    });
+    assert.equal(subRes.status, 200);
+    const subData = (await subRes.json()) as { result: { level: string; score: number }; pointsAwarded: number };
+    assert.equal(subData.result.level, 'A0+');
+    assert.equal(subData.result.score, 4);
+    assert.equal(subData.pointsAwarded, 2);
 
     const sessRes = await fetch(`${base}/api/v1/practice/session`, {
       method: 'POST',
