@@ -264,6 +264,7 @@ export function AprenderHome({
                 type="button"
                 role="radio"
                 aria-checked={isActive}
+                disabled={loadingSession}
                 className={`topic-card ${themeClass} ${isActive ? 'topic-card--selected' : ''} ${isWide ? 'topic-card--wide' : ''}`}
                 onClick={() => onSelectTopic(topic.id)}
               >
