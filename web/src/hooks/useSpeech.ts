@@ -24,46 +24,60 @@ function pickFrenchVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice |
 }
 
 /**
- * User-initiated French TTS hook optimized for mobile browsers (iOS Safari, Android Chrome, PWA).
- * - Loads voices asynchronously via `voiceschanged`
- * - One-time iOS silent unlock on first user interaction (`touchend` / `click`)
- * - Keeps active utterance in a ref to prevent mobile GC cutting playback silently
- * - Only calls `cancel()` when interrupting active speech, with a short gap to avoid cancel+speak races
- * - Resumes paused engines (Android Chrome after backgrounding)
- * - Clears stuck playback state with a safety watchdog timer
- * - Never auto-plays audio on render to respect sensory predictability
+ * User-initiated French TTS hook optimized for real mobile devices (iOS Safari, iOS PWA, Android Chrome).
+ *
+ * Strategy:
+ * 1. Primary: HTML5 <audio> streaming real French MP3 from `/api/v1/tts?text=...`
+ *    (reliable across iOS Safari, standalone PWAs, Android Chrome, and WebViews without local voice packs,
+ *    with Range/206 support and preserved `playbackRate`).
+ * 2. Fallback: synchronous Web Speech API (`speechSynthesis`) when offline or if the server TTS endpoint fails.
+ *    Avoids the mobile `touchend` -> silent `speak(' ')` -> `cancel()` -> `setTimeout` race that drops audio on iOS.
+ * Never auto-plays audio on render to respect sensory predictability.
  */
 export function useSpeech(silentMode: boolean, rate: number) {
   const [speakingText, setSpeakingText] = useState<string | null>(null);
-  const [supported, setSupported] = useState(false);
-  const [hasFrenchVoice, setHasFrenchVoice] = useState<boolean | null>(null);
+  const [supported, setSupported] = useState(true);
+  const [hasFrenchVoice, setHasFrenchVoice] = useState<boolean | null>(true);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rateRef = useRef<number>(rate);
+  const activeTextRef = useRef<string | null>(null);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const pendingTimerRef = useRef<number | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const watchdogTimerRef = useRef<number | null>(null);
-  const gestureUnlockedRef = useRef(false);
+  const playSeqRef = useRef(0);
 
-  const clearTimers = useCallback(() => {
-    if (pendingTimerRef.current !== null) {
-      window.clearTimeout(pendingTimerRef.current);
-      pendingTimerRef.current = null;
-    }
+  rateRef.current = Math.min(1.5, Math.max(0.65, Number.isFinite(rate) ? rate : 0.85));
+
+  const clearWatchdog = useCallback(() => {
     if (watchdogTimerRef.current !== null) {
       window.clearTimeout(watchdogTimerRef.current);
       watchdogTimerRef.current = null;
     }
   }, []);
 
+  const ensureAudio = useCallback((): HTMLAudioElement | null => {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (!audioRef.current) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.setAttribute('playsinline', '');
+      audio.setAttribute('webkit-playsinline', '');
+      (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      audioRef.current = audio;
+    }
+    return audioRef.current;
+  }, []);
+
   useEffect(() => {
-    const canSpeak =
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined';
-    setSupported(canSpeak);
-    if (!canSpeak) {
-      setHasFrenchVoice(false);
+    if (typeof window === 'undefined') return;
+    const hasAudio = typeof Audio !== 'undefined';
+    const hasSynth = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+    setSupported(hasAudio || hasSynth);
+
+    if (!hasSynth) {
+      if (!hasAudio) setHasFrenchVoice(false);
       return;
     }
 
@@ -73,10 +87,12 @@ export function useSpeech(silentMode: boolean, rate: number) {
         const list = synth.getVoices();
         if (list.length > 0) {
           voicesRef.current = list;
-          setHasFrenchVoice(list.some((v) => v.lang.toLowerCase().startsWith('fr')));
+          if (!hasAudio) {
+            setHasFrenchVoice(list.some((v) => v.lang.toLowerCase().startsWith('fr')));
+          }
         }
       } catch {
-        // Ignore transient voice enumeration errors on restricted WebViews
+        // Ignore restricted WebView errors
       }
     };
 
@@ -86,33 +102,21 @@ export function useSpeech(silentMode: boolean, rate: number) {
     if (!synth.addEventListener) {
       synth.onvoiceschanged = syncVoices;
     }
-
-    // Some mobile browsers populate voices lazily shortly after load
-    const retryId = window.setTimeout(syncVoices, 350);
-
-    // iOS Safari: unlock speech engine on the very first user interaction
-    const unlock = () => {
-      if (gestureUnlockedRef.current || synth.speaking || synth.pending) return;
-      gestureUnlockedRef.current = true;
-      try {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.volume = 0;
-        synth.speak(u);
-      } catch {
-        // ignore
-      }
-    };
-    window.addEventListener('touchend', unlock, { once: true, passive: true });
-    window.addEventListener('click', unlock, { once: true });
+    const retryId = window.setTimeout(syncVoices, 400);
 
     return () => {
       window.clearTimeout(retryId);
-      clearTimers();
-      window.removeEventListener('touchend', unlock);
-      window.removeEventListener('click', unlock);
+      clearWatchdog();
       synth.removeEventListener?.('voiceschanged', syncVoices);
       if (!synth.addEventListener && synth.onvoiceschanged === syncVoices) {
         synth.onvoiceschanged = prevHandler ?? null;
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.onplaying = null;
+        audioRef.current.onloadedmetadata = null;
       }
       try {
         synth.cancel();
@@ -120,12 +124,23 @@ export function useSpeech(silentMode: boolean, rate: number) {
         // ignore
       }
       activeUtteranceRef.current = null;
+      activeTextRef.current = null;
     };
-  }, [clearTimers]);
+  }, [clearWatchdog]);
 
   const stop = useCallback(() => {
-    clearTimers();
+    playSeqRef.current += 1;
+    clearWatchdog();
+    activeTextRef.current = null;
     activeUtteranceRef.current = null;
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -134,128 +149,202 @@ export function useSpeech(silentMode: boolean, rate: number) {
       }
     }
     setSpeakingText(null);
-  }, [clearTimers]);
+  }, [clearWatchdog]);
+
+  const speakViaWebSpeech = useCallback(
+    (clean: string, seq: number): boolean => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+        return false;
+      }
+      const synth = window.speechSynthesis;
+      try {
+        if (synth.paused) synth.resume();
+        // Cancel only if busy; do NOT defer with setTimeout so iOS keeps the user gesture token.
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+        }
+
+        let voices = voicesRef.current;
+        if (voices.length === 0) {
+          voices = synth.getVoices();
+          if (voices.length > 0) voicesRef.current = voices;
+        }
+
+        const utter = new SpeechSynthesisUtterance(clean);
+        const frVoice = pickFrenchVoice(voices);
+        if (frVoice) {
+          utter.voice = frVoice;
+          utter.lang = frVoice.lang.replace('_', '-');
+        } else {
+          utter.lang = 'fr-FR';
+        }
+        utter.rate = rateRef.current;
+        utter.pitch = 1;
+        utter.volume = 1;
+
+        activeUtteranceRef.current = utter;
+        activeTextRef.current = clean;
+        setSpeakingText(clean);
+
+        clearWatchdog();
+        const maxDurationMs = Math.max(4000, Math.min(20000, Math.round((clean.length * 140) / rateRef.current)));
+        watchdogTimerRef.current = window.setTimeout(() => {
+          if (playSeqRef.current === seq) {
+            activeUtteranceRef.current = null;
+            activeTextRef.current = null;
+            setSpeakingText(null);
+          }
+        }, maxDurationMs);
+
+        utter.onend = () => {
+          if (playSeqRef.current === seq) {
+            clearWatchdog();
+            activeUtteranceRef.current = null;
+            activeTextRef.current = null;
+            setSpeakingText(null);
+          }
+        };
+        utter.onerror = (ev) => {
+          if (playSeqRef.current !== seq) return;
+          clearWatchdog();
+          activeUtteranceRef.current = null;
+          activeTextRef.current = null;
+          setSpeakingText(null);
+          const errType = (ev as SpeechSynthesisErrorEvent | undefined)?.error;
+          if (errType && errType !== 'canceled' && errType !== 'interrupted') {
+            setVoiceNotice(
+              'No se pudo reproducir el audio. En móvil, comprueba que el modo silencio físico esté desactivado.'
+            );
+          }
+        };
+
+        synth.speak(utter);
+        if (synth.paused) synth.resume();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [clearWatchdog]
+  );
 
   const speak = useCallback(
     (text: string) => {
       const clean = text.trim();
       if (silentMode || !clean) return;
-      if (!supported || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        setVoiceNotice('Tu navegador no admite lectura en voz alta. Puedes seguir usando la guía IPA.');
-        return;
+
+      const seq = playSeqRef.current + 1;
+      playSeqRef.current = seq;
+      setVoiceNotice(null);
+      clearWatchdog();
+
+      // Stop any ongoing Web Speech playback before starting MP3
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+            window.speechSynthesis.cancel();
+          }
+        } catch {
+          // ignore
+        }
       }
 
-      const synth = window.speechSynthesis;
-      setVoiceNotice(null);
-      clearTimers();
+      const audio = ensureAudio();
+      if (audio) {
+        const clampedRate = rateRef.current;
+        const url = `/api/v1/tts?text=${encodeURIComponent(clean)}`;
+        let fellBack = false;
 
-      const startSpeaking = () => {
+        const fallbackToSynth = () => {
+          if (fellBack || playSeqRef.current !== seq) return;
+          fellBack = true;
+          clearWatchdog();
+          const ok = speakViaWebSpeech(clean, seq);
+          if (!ok && playSeqRef.current === seq) {
+            setSpeakingText(null);
+            activeTextRef.current = null;
+            setVoiceNotice(
+              'No se pudo reproducir el audio. Comprueba tu conexión y que el modo silencio físico esté desactivado.'
+            );
+          }
+        };
+
         try {
-          if (synth.paused) {
-            synth.resume();
-          }
+          audio.pause();
+          audio.playbackRate = clampedRate;
+          audio.defaultPlaybackRate = clampedRate;
 
-          let voices = voicesRef.current;
-          if (voices.length === 0) {
-            voices = synth.getVoices();
-            if (voices.length > 0) {
-              voicesRef.current = voices;
-              setHasFrenchVoice(voices.some((v) => v.lang.toLowerCase().startsWith('fr')));
+          audio.onloadedmetadata = () => {
+            if (playSeqRef.current === seq) {
+              audio.playbackRate = rateRef.current;
             }
-          }
+          };
+          audio.onplaying = () => {
+            if (playSeqRef.current === seq) {
+              audio.playbackRate = rateRef.current;
+              setSpeakingText(clean);
+            }
+          };
+          audio.onended = () => {
+            if (playSeqRef.current === seq) {
+              clearWatchdog();
+              activeTextRef.current = null;
+              setSpeakingText(null);
+            }
+          };
+          audio.onerror = () => {
+            fallbackToSynth();
+          };
 
-          const utter = new SpeechSynthesisUtterance(clean);
-          const frVoice = pickFrenchVoice(voices);
-          if (frVoice) {
-            utter.voice = frVoice;
-            utter.lang = frVoice.lang.replace('_', '-');
+          // Reusing the same src avoids a redundant reload on repeated taps of the same phrase
+          const nextSrc = new URL(url, window.location.origin).href;
+          if (audio.src !== nextSrc) {
+            audio.src = url;
           } else {
-            utter.lang = 'fr-FR';
-            if (voices.length > 0) {
-              setVoiceNotice(
-                'No se encontró voz en francés instalada en este dispositivo; se usa la voz predeterminada.'
-              );
+            try {
+              audio.currentTime = 0;
+            } catch {
+              // ignore if not yet seekable
             }
           }
 
-          const clampedRate = Math.min(1.5, Math.max(0.65, Number.isFinite(rate) ? rate : 0.85));
-          utter.rate = clampedRate;
-          utter.pitch = 1;
-          utter.volume = 1;
-
-          activeUtteranceRef.current = utter;
+          activeTextRef.current = clean;
           setSpeakingText(clean);
 
-          const maxDurationMs = Math.max(4000, Math.min(20000, Math.round((clean.length * 140) / clampedRate)));
+          const maxDurationMs = Math.max(6000, Math.min(25000, Math.round((clean.length * 160) / clampedRate)));
           watchdogTimerRef.current = window.setTimeout(() => {
-            if (activeUtteranceRef.current === utter) {
-              activeUtteranceRef.current = null;
+            if (playSeqRef.current === seq) {
+              activeTextRef.current = null;
               setSpeakingText(null);
             }
           }, maxDurationMs);
 
-          utter.onstart = () => {
-            if (activeUtteranceRef.current === utter) {
-              setSpeakingText(clean);
-            }
-          };
-
-          utter.onend = () => {
-            clearTimers();
-            if (activeUtteranceRef.current === utter) {
-              activeUtteranceRef.current = null;
-              setSpeakingText(null);
-            }
-          };
-
-          utter.onerror = (ev) => {
-            clearTimers();
-            if (activeUtteranceRef.current === utter) {
-              activeUtteranceRef.current = null;
-              setSpeakingText(null);
-            }
-            const errType = (ev as SpeechSynthesisErrorEvent | undefined)?.error;
-            if (errType && errType !== 'canceled' && errType !== 'interrupted') {
-              setVoiceNotice(
-                'No se pudo reproducir el audio. En móvil, comprueba que el modo silencio físico esté desactivado.'
-              );
-            }
-          };
-
-          gestureUnlockedRef.current = true;
-          synth.speak(utter);
-
-          // Android Chrome sometimes remains paused immediately after speak()
-          if (synth.paused) {
-            synth.resume();
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              fallbackToSynth();
+            });
           }
+          return;
         } catch {
-          clearTimers();
-          activeUtteranceRef.current = null;
-          setSpeakingText(null);
-          setVoiceNotice('Audio no disponible en este navegador. Usa la pronunciación IPA como apoyo.');
+          fallbackToSynth();
+          return;
         }
-      };
+      }
 
-      const isBusy = synth.speaking || synth.pending;
-      if (isBusy) {
-        try {
-          synth.cancel();
-        } catch {
-          // ignore
-        }
-        // Small gap prevents Android Chrome & iOS Safari from silently dropping back-to-back speak()
-        pendingTimerRef.current = window.setTimeout(() => {
-          pendingTimerRef.current = null;
-          startSpeaking();
-        }, 65);
-      } else {
-        // Call synchronously inside user gesture on first tap (required on iOS Safari)
-        startSpeaking();
+      if (!speakViaWebSpeech(clean, seq)) {
+        setVoiceNotice('Audio no disponible en este navegador. Usa la pronunciación IPA como apoyo.');
       }
     },
-    [silentMode, supported, rate, clearTimers]
+    [silentMode, clearWatchdog, ensureAudio, speakViaWebSpeech]
   );
+
+  // Keep playbackRate synced immediately if the user changes speed chip while audio is loaded
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = rateRef.current;
+    }
+  }, [rate]);
 
   const clearNotice = useCallback(() => setVoiceNotice(null), []);
 
