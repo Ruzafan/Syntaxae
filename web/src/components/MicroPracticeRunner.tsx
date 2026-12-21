@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
+import { useFeedbackSound } from '../hooks/useFeedbackSound';
 import type {
   Achievement,
   PracticeAnswerResponse,
@@ -47,6 +48,7 @@ export function MicroPracticeRunner({
   const [sessionUnlocked, setSessionUnlocked] = useState<Achievement[]>([]);
   const [latestTopic, setLatestTopic] = useState<TopicSummary | undefined>(topicMeta);
   const [finished, setFinished] = useState(false);
+  const { unlockAudio, playSuccess } = useFeedbackSound(sensory.silentMode);
 
   const step = session.steps[stepIdx];
   const isLastStep = stepIdx === session.steps.length - 1;
@@ -63,6 +65,7 @@ export function MicroPracticeRunner({
 
   const handleCheck = useCallback(async () => {
     if (!step || !canCheck) return;
+    unlockAudio();
     setSubmitting(true);
     setError('');
     try {
@@ -75,6 +78,7 @@ export function MicroPracticeRunner({
       });
       setResult(res);
       if (res.correct) {
+        playSuccess();
         setCorrectCount((c) => c + 1);
       }
       if (res.topicProgress?.id) {
@@ -96,7 +100,7 @@ export function MicroPracticeRunner({
     } finally {
       setSubmitting(false);
     }
-  }, [step, canCheck, session.topicId, userAnswer, isLastStep, onStepRecorded]);
+  }, [step, canCheck, session.topicId, userAnswer, isLastStep, onStepRecorded, unlockAudio, playSuccess]);
 
   const handleNext = useCallback(() => {
     setError('');

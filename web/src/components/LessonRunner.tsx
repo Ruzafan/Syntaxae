@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useFeedbackSound } from '../hooks/useFeedbackSound';
 import type { Achievement, Module, SensoryPrefs, SyntaxDiagnostic, TokenDiff } from '../types';
 import { AccentBar } from './AccentBar';
 import { StarIcon } from './Icons';
@@ -88,6 +89,7 @@ export function LessonRunner({
   const [addedCards, setAddedCards] = useState<number>(0);
   const [lessonAchievements, setLessonAchievements] = useState<Achievement[]>([]);
   const [saving, setSaving] = useState(false);
+  const { unlockAudio, playSuccess } = useFeedbackSound(sensory.silentMode);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const currentEx = module.exercises[exIdx];
@@ -130,6 +132,7 @@ export function LessonRunner({
           : typedAnswer;
 
     if (!answer.trim()) return;
+    unlockAudio();
 
     if (currentEx.type === 'choice') {
       const norm = (s: string) =>
@@ -152,6 +155,7 @@ export function LessonRunner({
       };
       setDiagnostic(localDiag);
       if (ok) {
+        playSuccess();
         setPassedMap((prev) => ({ ...prev, [currentEx.id]: true }));
       }
       return;
@@ -162,6 +166,7 @@ export function LessonRunner({
       const diag = await api.checkSyntax(answer, currentEx.accepted);
       setDiagnostic(diag);
       if (diag.passed) {
+        playSuccess();
         setPassedMap((prev) => ({ ...prev, [currentEx.id]: true }));
       }
     } finally {
