@@ -139,6 +139,7 @@ test('store persists loyalty check-in, 32 achievements, 18 topics and 10-step un
     const sess1 = st.buildPracticeSession('francia');
     const sess2 = st.buildPracticeSession('francia');
     assert.equal(sess1.totalSteps, 10);
+    assert.equal(sess1.newWords?.length, 10);
     assert.equal(new Set(sess1.steps.map((s) => s.wordId)).size, 10);
     assert.equal(new Set(sess2.steps.map((s) => s.wordId)).size, 10);
     assert.notDeepEqual(
@@ -161,6 +162,14 @@ test('store persists loyalty check-in, 32 achievements, 18 topics and 10-step un
     assert.ok(ans.phraseFr.length > 0);
     assert.ok(ans.phraseEs.length > 0);
     assert.ok(ans.loyalty.totalPoints >= 5);
+
+    const sessAfter = st.buildPracticeSession('francia');
+    assert.equal(sessAfter.newWords?.length, 9);
+    assert.equal(
+      sessAfter.newWords?.some((w) => w.id === buildStep.wordId),
+      false,
+      'practiced word should no longer be marked as new'
+    );
 
     // Repeating an already-completed module must not re-award +3 pts
     await st.completeModule('m0-phonetics', 4, 4);

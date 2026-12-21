@@ -166,6 +166,14 @@ export interface TopicSummary {
 
 export type PracticeStepType = 'listen_pick' | 'es_to_fr' | 'build_phrase';
 
+export interface IntroWord {
+  id: string;
+  fr: string;
+  es: string;
+  ipa: string;
+  tip: string;
+}
+
 export interface PracticeStep {
   stepIndex: number;
   type: PracticeStepType;
@@ -175,6 +183,7 @@ export interface PracticeStep {
   spanish: string;
   tip: string;
   ipa: string;
+  isNew?: boolean;
   options?: string[];
   blocks?: string[];
   expected: string;
@@ -186,6 +195,7 @@ export interface PracticeSession {
   topicTitle: string;
   topicLevel?: CEFRLevel;
   totalSteps: number;
+  newWords?: IntroWord[];
   steps: PracticeStep[];
 }
 
