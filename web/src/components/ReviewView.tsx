@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useFeedbackSound } from '../hooks/useFeedbackSound';
 import type { Achievement, EnrichedCardView, LoyaltyStatus, SensoryPrefs, SyntaxDiagnostic } from '../types';
 import { AccentBar } from './AccentBar';
 import { BookIcon, PlayIcon, SpeakerIcon } from './Icons';
@@ -45,6 +46,7 @@ export function ReviewView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const { unlockAudio, playSuccess } = useFeedbackSound(sensory.silentMode);
 
   const loadCards = useCallback(async () => {
     setLoading(true);
@@ -104,9 +106,13 @@ export function ReviewView({
     if (!active) return;
     setError('');
     if (typed.trim()) {
+      unlockAudio();
       try {
         const d = await api.checkSyntax(typed, [active.card.targetFr]);
         setDiag(d);
+        if (d.passed) {
+          playSuccess();
+        }
       } catch {
         setDiag(null);
       }
