@@ -293,6 +293,9 @@ test('Express REST API end-to-end health, bootstrap, A0-B2 placement & 10-step p
     const revData = (await revRes.json()) as { card: { phonetics: { fullIpa: string } }; dueCount: number };
     assert.ok(revData.card.phonetics.fullIpa.length > 0);
     assert.equal(typeof revData.dueCount, 'number');
+
+    const ttsBad = await fetch(`${base}/api/v1/tts`);
+    assert.equal(ttsBad.status, 400);
   } finally {
     server.close();
     await st.close();

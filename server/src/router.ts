@@ -25,7 +25,8 @@ export function createApp(
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -439,6 +440,92 @@ export function createApp(
   app.get('/api/v1/system/telemetry', handleTelemetry);
   app.post('/api/v1/go/benchmark', handleBenchmark);
   app.post('/api/v1/system/benchmark', handleBenchmark);
+
+  // French MP3 TTS proxy with in-memory cache and Range/206 support (reliable on iOS Safari & Android PWAs)
+  const ttsCache = new Map<string, Buffer>();
+  const TTS_CACHE_LIMIT = 300;
+  const TTS_MAX_CHARS = 240;
+
+  const sendAudioWithRange = (req: Request, res: Response, buf: Buffer) => {
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('X-TTS-Engine', 'server-mp3');
+
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (match) {
+        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+        const end = match[2] ? Math.min(Number.parseInt(match[2], 10), buf.length - 1) : buf.length - 1;
+        if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < buf.length) {
+          const slice = buf.subarray(start, end + 1);
+          res.status(206);
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${buf.length}`);
+          res.setHeader('Content-Length', String(slice.length));
+          res.end(slice);
+          return;
+        }
+        res.status(416);
+        res.setHeader('Content-Range', `bytes */${buf.length}`);
+        res.end();
+        return;
+      }
+    }
+
+    res.status(200);
+    res.setHeader('Content-Length', String(buf.length));
+    res.end(buf);
+  };
+
+  app.get('/api/v1/tts', async (req, res) => {
+    const rawText = String(req.query.text ?? '').replace(/\s+/g, ' ').trim();
+    if (!rawText) {
+      res.status(400).json({ error: 'parámetro text obligatorio' });
+      return;
+    }
+    const text = rawText.length > TTS_MAX_CHARS ? rawText.slice(0, TTS_MAX_CHARS) : rawText;
+    const cacheKey = text.toLowerCase();
+
+    const cached = ttsCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU order
+      ttsCache.delete(cacheKey);
+      ttsCache.set(cacheKey, cached);
+      sendAudioWithRange(req, res, cached);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const upstreamUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=fr&client=tw-ob&q=${encodeURIComponent(text)}`;
+      const upstream = await fetch(upstreamUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: `TTS upstream HTTP ${upstream.status}` });
+        return;
+      }
+      const arr = await upstream.arrayBuffer();
+      const buf = Buffer.from(arr);
+      if (buf.length < 128) {
+        res.status(502).json({ error: 'TTS upstream returned empty audio' });
+        return;
+      }
+      if (ttsCache.size >= TTS_CACHE_LIMIT) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey !== undefined) ttsCache.delete(oldestKey);
+      }
+      ttsCache.set(cacheKey, buf);
+      sendAudioWithRange(req, res, buf);
+    } catch {
+      res.status(502).json({ error: 'No se pudo generar el audio en este momento' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 
   // Unknown API routes return clean JSON 404
   app.use('/api', (_req, res) => {
