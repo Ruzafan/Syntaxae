@@ -223,18 +223,22 @@ export function App() {
   };
 
   const handleSelectTopic = async (topicId: string) => {
+    if (loadingSession) return;
     const nextSelection = [topicId, ...selectedTopics.filter((id) => id !== topicId)];
     setSelectedTopics(nextSelection);
-    try {
-      const res = await api.setTopicFocus(nextSelection);
-      setSelectedTopics(res.selectedTopics);
-      setTopics(res.topics);
-      if (res.achievements) {
-        handleAchievementsUpdate(res.achievements, res.newlyUnlocked ?? [], res.loyalty);
-      }
-    } catch {
-      // Keep optimistic selection on transient error
-    }
+    void api
+      .setTopicFocus(nextSelection)
+      .then((res) => {
+        setSelectedTopics(res.selectedTopics);
+        setTopics(res.topics);
+        if (res.achievements) {
+          handleAchievementsUpdate(res.achievements, res.newlyUnlocked ?? [], res.loyalty);
+        }
+      })
+      .catch(() => {
+        // Keep optimistic selection on transient error
+      });
+    await handleStartPractice(topicId);
   };
 
   const handleStartPractice = async (topicId: string) => {

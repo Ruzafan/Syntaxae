@@ -394,8 +394,10 @@ export function MicroPracticeRunner({
           >
             <div className="micro-feedback-text">
               <strong>{result.feedback}</strong>
-              {result.tip && <span className="micro-feedback-tip">{result.tip}</span>}
-              {step.type !== 'build_phrase' && result.phraseFr && (
+              {!result.correct && result.tip && (
+                <span className="micro-feedback-tip">{result.tip}</span>
+              )}
+              {!result.correct && step.type !== 'build_phrase' && result.phraseFr && (
                 <span className="micro-feedback-context">
                   Ejemplo: <strong>«{result.phraseFr}»</strong>
                   {result.phraseEs ? ` — ${result.phraseEs}` : ''}
@@ -408,7 +410,7 @@ export function MicroPracticeRunner({
               disabled={sensory.silentMode}
               onClick={() =>
                 onSpeak(
-                  step.type !== 'build_phrase' && result.phraseFr
+                  !result.correct && step.type !== 'build_phrase' && result.phraseFr
                     ? result.phraseFr
                     : step.french
                 )
@@ -421,7 +423,7 @@ export function MicroPracticeRunner({
         )}
       </main>
 
-      <footer>
+      <footer className="micro-footer">
         {!result ? (
           <button
             type="button"

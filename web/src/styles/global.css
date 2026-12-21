@@ -975,6 +975,7 @@ button {
 .micro-feedback--ok {
   background: var(--ok-bg);
   color: var(--accent-soft-ink);
+  padding: 9px 14px;
 }
 
 .micro-feedback--miss {
@@ -991,6 +992,42 @@ button {
 .micro-feedback-tip {
   font-size: 0.88rem;
   opacity: 0.9;
+}
+
+.micro-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  background: var(--bg-canvas);
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+  margin-top: auto;
+}
+
+@media (max-width: 560px) {
+  .micro-shell {
+    gap: 12px;
+    min-height: calc(100dvh - 36px);
+  }
+
+  .micro-center {
+    gap: 12px;
+    justify-content: flex-start;
+  }
+
+  .micro-prompt-card {
+    padding: 18px 16px;
+    gap: 8px;
+  }
+
+  .micro-prompt-word {
+    font-size: 1.65rem;
+  }
+
+  .micro-choice-btn {
+    min-height: 50px;
+    padding: 11px 14px;
+    font-size: 1rem;
+  }
 }
 
 .micro-summary-card {
