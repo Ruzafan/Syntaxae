@@ -3,6 +3,7 @@ import { compilePhrase } from './phonetics.js';
 import { checkSyntax } from './syntax.js';
 
 export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2';
+export type TopicKind = 'vocab' | 'grammar';
 export type StepType = 'listen_pick' | 'es_to_fr' | 'build_phrase';
 
 export const PRACTICE_SESSION_SIZE = 10;
@@ -27,6 +28,7 @@ export interface Topic {
   subtitle: string;
   icon: string;
   level: CEFRLevel;
+  kind: TopicKind;
   words: WordCard[];
 }
 
@@ -58,6 +60,7 @@ export interface PracticeSession {
   topicId: string;
   topicTitle: string;
   topicLevel: CEFRLevel;
+  topicKind: TopicKind;
   totalSteps: number;
   newWords?: IntroWord[];
   steps: PracticeStep[];
@@ -79,6 +82,7 @@ interface RawTopic {
   subtitle: string;
   icon: string;
   level: CEFRLevel;
+  kind?: TopicKind;
   words: RawWord[];
 }
 
@@ -432,6 +436,128 @@ const RAW_TOPICS: RawTopic[] = [
       { id: 'exp-10', fr: 'ça vaut le coup', es: 'merece la pena', tip: '«au» = /o/, «p» muda', phraseFr: 'Franchement, ça vaut le coup', phraseEs: 'Sinceramente, merece la pena', blocks: ['Franchement,', 'ça vaut', 'le coup'] },
     ],
   },
+
+  // ===================== GRAMÁTICA Y VERBOS (6 decks · 60 cards, A1 -> B2) =====================
+  {
+    id: 'verbos_esenciales',
+    title: 'être, avoir, aller y faire',
+    subtitle: 'Los 4 verbos imprescindibles en presente',
+    icon: 'grammar',
+    level: 'A1',
+    kind: 'grammar',
+    words: [
+      { id: 've-01', fr: 'je suis', es: 'yo soy / estoy (être)', tip: '«s» final muda · être cubre ser y estar', phraseFr: "Je suis prêt aujourd'hui", phraseEs: 'Estoy listo hoy', blocks: ['Je', 'suis', 'prêt', "aujourd'hui"] },
+      { id: 've-02', fr: 'nous sommes', es: 'nosotros somos / estamos (être)', tip: '«-mes» casi muda (/sɔm/)', phraseFr: 'Nous sommes en France', phraseEs: 'Estamos en Francia', blocks: ['Nous', 'sommes', 'en', 'France'] },
+      { id: 've-03', fr: 'vous êtes', es: 'ustedes son / usted está (être)', tip: 'Enlace /z/ obligatorio: vous‿êtes', phraseFr: 'Vous êtes très gentil', phraseEs: 'Usted es muy amable', blocks: ['Vous', 'êtes', 'très', 'gentil'] },
+      { id: 've-04', fr: "j'ai", es: 'yo tengo (avoir)', tip: "Contracción obligatoria je + ai → j'ai", phraseFr: "J'ai une bonne idée", phraseEs: 'Tengo una buena idea', blocks: ["J'ai", 'une', 'bonne', 'idée'] },
+      { id: 've-05', fr: 'elle a', es: 'ella tiene (avoir)', tip: 'Sin tilde: «a» = verbo; «à» = preposición', phraseFr: 'Elle a un chat noir', phraseEs: 'Ella tiene un gato negro', blocks: ['Elle', 'a', 'un', 'chat noir'] },
+      { id: 've-06', fr: 'ils ont', es: 'ellos tienen (avoir)', tip: 'Enlace /z/: ils‿ont (no confundir con ils sont)', phraseFr: 'Ils ont beaucoup de temps', phraseEs: 'Ellos tienen mucho tiempo', blocks: ['Ils', 'ont', 'beaucoup', 'de temps'] },
+      { id: 've-07', fr: 'je vais', es: 'yo voy (aller)', tip: '«ai» = /ɛ/ · forma el futuro cercano sin «à»', phraseFr: 'Je vais étudier demain', phraseEs: 'Voy a estudiar mañana', blocks: ['Je', 'vais', 'étudier', 'demain'] },
+      { id: 've-08', fr: 'ils vont', es: 'ellos van (aller)', tip: '«on» nasal, «t» final muda', phraseFr: 'Ils vont à la gare', phraseEs: 'Ellos van a la estación', blocks: ['Ils', 'vont', 'à la', 'gare'] },
+      { id: 've-09', fr: 'je fais', es: 'yo hago (faire)', tip: 'je, tu e il suenan igual (/fɛ/)', phraseFr: 'Je fais du sport', phraseEs: 'Hago deporte', blocks: ['Je', 'fais', 'du', 'sport'] },
+      { id: 've-10', fr: 'vous faites', es: 'usted hace / hacéis (faire)', tip: 'Forma irregular (no *faisez)', phraseFr: 'Que faites-vous ce soir ?', phraseEs: '¿Qué hace esta noche?', blocks: ['Que', 'faites-vous', 'ce', 'soir ?'] },
+    ],
+  },
+  {
+    id: 'verbos_er',
+    title: 'Verbos regulares en -er',
+    subtitle: 'El patrón del 80% de los verbos franceses',
+    icon: 'grammar',
+    level: 'A1',
+    kind: 'grammar',
+    words: [
+      { id: 'ver-01', fr: 'je parle', es: 'yo hablo (parler)', tip: 'Quita -er y añade -e (/paʁl/)', phraseFr: 'Je parle un peu français', phraseEs: 'Hablo un poco de francés', blocks: ['Je', 'parle', 'un peu', 'français'] },
+      { id: 'ver-02', fr: 'tu parles', es: 'tú hablas (parler)', tip: '«-es» final muda: suena igual que je parle', phraseFr: 'Tu parles très bien', phraseEs: 'Hablas muy bien', blocks: ['Tu', 'parles', 'très', 'bien'] },
+      { id: 'ver-03', fr: 'il travaille', es: 'él trabaja (travailler)', tip: '«ill» = /j/, «e» final muda', phraseFr: 'Il travaille au bureau', phraseEs: 'Él trabaja en la oficina', blocks: ['Il', 'travaille', 'au', 'bureau'] },
+      { id: 'ver-04', fr: 'nous parlons', es: 'nosotros hablamos (parler)', tip: 'Terminación nasal -ons (/ɔ̃/)', phraseFr: 'Nous parlons chaque jour', phraseEs: 'Hablamos cada día', blocks: ['Nous', 'parlons', 'chaque', 'jour'] },
+      { id: 'ver-05', fr: 'vous écoutez', es: 'usted escucha / escucháis (écouter)', tip: 'Terminación -ez suena /e/ cerrada', phraseFr: 'Vous écoutez la radio', phraseEs: 'Usted escucha la radio', blocks: ['Vous', 'écoutez', 'la', 'radio'] },
+      { id: 'ver-06', fr: 'ils mangent', es: 'ellos comen (manger)', tip: '«-ent» verbal NUNCA suena (/mɑ̃ʒ/)', phraseFr: 'Ils mangent au restaurant', phraseEs: 'Ellos comen en el restaurante', blocks: ['Ils', 'mangent', 'au', 'restaurant'] },
+      { id: 'ver-07', fr: 'nous mangeons', es: 'nosotros comemos (manger)', tip: 'Añade «e» antes de -ons para mantener /ʒ/', phraseFr: 'Nous mangeons du fromage', phraseEs: 'Comemos queso', blocks: ['Nous', 'mangeons', 'du', 'fromage'] },
+      { id: 'ver-08', fr: 'nous commençons', es: 'nosotros empezamos (commencer)', tip: 'Usa «ç» antes de -ons para mantener /s/', phraseFr: 'Nous commençons à neuf heures', phraseEs: 'Empezamos a las nueve', blocks: ['Nous', 'commençons', 'à neuf', 'heures'] },
+      { id: 'ver-09', fr: "j'habite", es: 'yo vivo (habiter)', tip: "«h» muda → contracción obligatoria j'habite", phraseFr: "J'habite en Espagne", phraseEs: 'Vivo en España', blocks: ["J'habite", 'en', 'Espagne'] },
+      { id: 'ver-10', fr: "j'aime", es: 'me gusta / amo (aimer)', tip: "je + aime → j'aime (/ʒɛm/)", phraseFr: "J'aime apprendre le français", phraseEs: 'Me gusta aprender francés', blocks: ["J'aime", 'apprendre', 'le', 'français'] },
+    ],
+  },
+  {
+    id: 'articulos_negacion',
+    title: 'Artículos, elisión y negación',
+    subtitle: "Usar le/la/l', «ne...pas» y «Est-ce que»",
+    icon: 'grammar',
+    level: 'A1',
+    kind: 'grammar',
+    words: [
+      { id: 'an-01', fr: "l'ami", es: "el amigo (contracción l')", tip: "Ante vocal, le/la se contraen en «l'»", phraseFr: "C'est l'ami de Luc", phraseEs: 'Es el amigo de Luc', blocks: ["C'est", "l'ami", 'de', 'Luc'] },
+      { id: 'an-02', fr: "l'heure", es: "la hora (contracción ante h)", tip: "«h» muda: la + heure → l'heure", phraseFr: "C'est l'heure du café", phraseEs: 'Es la hora del café', blocks: ["C'est", "l'heure", 'du', 'café'] },
+      { id: 'an-03', fr: 'des livres', es: 'unos libros (artículo plural)', tip: '«des» sirve para masculino y femenino plural', phraseFr: "J'ai des livres français", phraseEs: 'Tengo unos libros franceses', blocks: ["J'ai", 'des', 'livres', 'français'] },
+      { id: 'an-04', fr: 'du pain', es: 'pan / algo de pan (partitivo)', tip: 'de + le se fusiona siempre en «du»', phraseFr: 'Je voudrais du pain', phraseEs: 'Quisiera pan', blocks: ['Je', 'voudrais', 'du', 'pain'] },
+      { id: 'an-05', fr: 'je ne suis pas', es: 'no soy / no estoy (negación)', tip: 'ne + verbo + pas rodean al verbo', phraseFr: 'Je ne suis pas pressé', phraseEs: 'No tengo prisa', blocks: ['Je', 'ne suis', 'pas', 'pressé'] },
+      { id: 'an-06', fr: "je n'ai pas", es: "no tengo (elisión n')", tip: "Ante vocal, ne se contrae en «n'»", phraseFr: "Je n'ai pas de clé", phraseEs: 'No tengo llave', blocks: ['Je', "n'ai", 'pas', 'de clé'] },
+      { id: 'an-07', fr: "ce n'est pas", es: "no es (negación de c'est)", tip: "Negación fija: c'est ↔ ce n'est pas", phraseFr: "Ce n'est pas compliqué", phraseEs: 'No es complicado', blocks: ['Ce', "n'est", 'pas', 'compliqué'] },
+      { id: 'an-08', fr: 'est-ce que tu es', es: '¿eres / estás tú? (pregunta)', tip: 'Est-ce que + frase normal sin invertir', phraseFr: 'Est-ce que tu es prêt ?', phraseEs: '¿Estás listo?', blocks: ['Est-ce que', 'tu', 'es', 'prêt ?'] },
+      { id: 'an-09', fr: "est-ce qu'il a", es: '¿tiene él? (pregunta + elisión)', tip: "Ante vocal: que → qu'", phraseFr: "Est-ce qu'il a du temps ?", phraseEs: '¿Tiene él tiempo?', blocks: ['Est-ce', "qu'il", 'a', 'du temps ?'] },
+      { id: 'an-10', fr: 'je ne comprends pas', es: 'no entiendo (negación verbal)', tip: '«d» y «s» finales mudas en comprends', phraseFr: 'Désolé, je ne comprends pas', phraseEs: 'Lo siento, no entiendo', blocks: ['Désolé,', 'je ne', 'comprends', 'pas'] },
+    ],
+  },
+  {
+    id: 'pasado_a2',
+    title: 'Passé composé e imparfait',
+    subtitle: 'Contar qué hiciste y describir recuerdos',
+    icon: 'grammar',
+    level: 'A2',
+    kind: 'grammar',
+    words: [
+      { id: 'pas-01', fr: "j'ai parlé", es: 'hablé / he hablado', tip: 'Passé composé regular (-er → -é)', phraseFr: "Hier, j'ai parlé avec Marc", phraseEs: 'Ayer hablé con Marc', blocks: ['Hier,', "j'ai", 'parlé', 'avec Marc'] },
+      { id: 'pas-02', fr: "j'ai mangé", es: 'comí / he comido', tip: 'Participio -é suena /e/', phraseFr: "J'ai mangé une crêpe", phraseEs: 'Comí una crepe', blocks: ["J'ai", 'mangé', 'une', 'crêpe'] },
+      { id: 'pas-03', fr: "j'ai pris", es: 'tomé / cogí (prendre)', tip: 'Participio irregular de prendre: pris', phraseFr: "J'ai pris le métro tôt", phraseEs: 'Tomé el metro temprano', blocks: ["J'ai", 'pris', 'le métro', 'tôt'] },
+      { id: 'pas-04', fr: 'je suis allé', es: 'fui (aller con être)', tip: 'Los verbos de movimiento usan «être»', phraseFr: 'Je suis allé à Paris', phraseEs: 'Fui a París', blocks: ['Je', 'suis', 'allé', 'à Paris'] },
+      { id: 'pas-05', fr: 'elle est arrivée', es: 'ella llegó (concordancia)', tip: 'Con être, añade -e en femenino', phraseFr: 'Elle est arrivée ce matin', phraseEs: 'Ella llegó esta mañana', blocks: ['Elle est', 'arrivée', 'ce', 'matin'] },
+      { id: 'pas-06', fr: "je n'ai pas compris", es: 'no entendí / no he entendido', tip: 'ne ... pas rodea siempre al auxiliar', phraseFr: "Je n'ai pas compris la question", phraseEs: 'No entendí la pregunta', blocks: ['Je', "n'ai pas", 'compris', 'la question'] },
+      { id: 'pas-07', fr: "j'étais", es: 'yo era / estaba (imparfait)', tip: 'Única raíz irregular del imparfait: être → ét-', phraseFr: "Quand j'étais jeune", phraseEs: 'Cuando era joven', blocks: ['Quand', "j'étais", 'jeune'] },
+      { id: 'pas-08', fr: "c'était", es: 'era / fue (valoración pasada)', tip: 'Imprescindible para opinar sobre el pasado', phraseFr: "C'était vraiment super", phraseEs: 'Fue realmente genial', blocks: ["C'était", 'vraiment', 'super'] },
+      { id: 'pas-09', fr: 'il faisait beau', es: 'hacía buen tiempo (imparfait)', tip: 'Clima y escenario siempre en imparfait', phraseFr: 'Il faisait beau à Lyon', phraseEs: 'Hacía buen tiempo en Lyon', blocks: ['Il', 'faisait', 'beau', 'à Lyon'] },
+      { id: 'pas-10', fr: 'nous avions', es: 'nosotros teníamos (imparfait)', tip: 'Raíz de «nous avons» + -ions', phraseFr: 'Nous avions un petit chien', phraseEs: 'Teníamos un perro pequeño', blocks: ['Nous', 'avions', 'un', 'petit chien'] },
+    ],
+  },
+  {
+    id: 'verbos_modales_b1',
+    title: 'Poder, querer, tomar y pronombres',
+    subtitle: 'Verbos irregulares clave + «en» e «y»',
+    icon: 'grammar',
+    level: 'B1',
+    kind: 'grammar',
+    words: [
+      { id: 'vb1-01', fr: 'je peux', es: 'yo puedo (pouvoir)', tip: 'je peux, tu peux, il peut (/pø/)', phraseFr: 'Je peux vous aider ?', phraseEs: '¿Puedo ayudarle?', blocks: ['Je', 'peux', 'vous', 'aider ?'] },
+      { id: 'vb1-02', fr: 'vous pouvez', es: 'usted puede (pouvoir)', tip: 'Clave para pedir con educación', phraseFr: 'Vous pouvez répéter ?', phraseEs: '¿Puede repetir?', blocks: ['Vous', 'pouvez', 'répéter ?'] },
+      { id: 'vb1-03', fr: 'je voudrais', es: 'quisiera (condicional cortés)', tip: 'Mucho más educado que «je veux»', phraseFr: 'Je voudrais réserver une table', phraseEs: 'Quisiera reservar una mesa', blocks: ['Je voudrais', 'réserver', 'une', 'table'] },
+      { id: 'vb1-04', fr: 'ils veulent', es: 'ellos quieren (vouloir)', tip: 'Raíz fuerte veul- + -ent muda', phraseFr: 'Ils veulent partir demain', phraseEs: 'Ellos quieren salir mañana', blocks: ['Ils', 'veulent', 'partir', 'demain'] },
+      { id: 'vb1-05', fr: 'je prends', es: 'yo tomo (prendre)', tip: '«d» y «s» finales mudas', phraseFr: 'Je prends un aller simple', phraseEs: 'Tomo un billete de ida', blocks: ['Je prends', 'un aller', 'simple'] },
+      { id: 'vb1-06', fr: 'ils prennent', es: 'ellos toman (prendre)', tip: 'Duplica la «n» antes de -ent muda', phraseFr: 'Ils prennent toujours le bus', phraseEs: 'Siempre toman el autobús', blocks: ['Ils', 'prennent', 'toujours', 'le bus'] },
+      { id: 'vb1-07', fr: 'je sais', es: 'yo sé (savoir)', tip: 'je sais, tu sais, il sait (/sɛ/)', phraseFr: 'Je sais parler un peu', phraseEs: 'Sé hablar un poco', blocks: ['Je', 'sais', 'parler', 'un peu'] },
+      { id: 'vb1-08', fr: "j'en veux", es: 'quiero (de eso / cantidad)', tip: '«en» sustituye «de + cosa» o cantidades', phraseFr: "Du thé ? Oui, j'en veux bien", phraseEs: '¿Té? Sí, quiero un poco', blocks: ['Du thé ?', 'Oui,', "j'en", 'veux bien'] },
+      { id: 'vb1-09', fr: "j'y vais", es: 'voy allí (pronombre y)', tip: '«y» sustituye un lugar o «à + cosa»', phraseFr: "J'y vais tout de suite", phraseEs: 'Voy allí ahora mismo', blocks: ["J'y", 'vais', 'tout de', 'suite'] },
+      { id: 'vb1-10', fr: 'je lui parle', es: 'le hablo (COI él/ella)', tip: '«lui» sustituye «à lui» y «à elle»', phraseFr: 'Je lui parle ce soir', phraseEs: 'Le hablo esta noche', blocks: ['Je', 'lui', 'parle', 'ce soir'] },
+    ],
+  },
+  {
+    id: 'tiempos_b2',
+    title: 'Futuro, condicional y subjuntivo',
+    subtitle: 'Hipótesis con «si» y subjuntivo B2',
+    icon: 'grammar',
+    level: 'B2',
+    kind: 'grammar',
+    words: [
+      { id: 'tb2-01', fr: 'je parlerai', es: 'yo hablaré (futur simple)', tip: 'Infinitivo + -ai (terminación de avoir)', phraseFr: 'Demain, je parlerai plus vite', phraseEs: 'Mañana hablaré más rápido', blocks: ['Demain,', 'je', 'parlerai', 'plus vite'] },
+      { id: 'tb2-02', fr: 'nous partirons', es: 'partiremos (futur simple)', tip: 'Infinitivo + -ons', phraseFr: 'Nous partirons en été', phraseEs: 'Partiremos en verano', blocks: ['Nous', 'partirons', 'en', 'été'] },
+      { id: 'tb2-03', fr: 'je voyagerais', es: 'yo viajaría (conditionnel)', tip: 'Raíz de futuro + -ais (imparfait)', phraseFr: 'Je voyagerais en train', phraseEs: 'Viajaría en tren', blocks: ['Je', 'voyagerais', 'en', 'train'] },
+      { id: 'tb2-04', fr: "j'aimerais", es: 'me gustaría (conditionnel)', tip: 'Ideal para deseos y sugerencias', phraseFr: "J'aimerais découvrir Marseille", phraseEs: 'Me gustaría conocer Marsella', blocks: ["J'aimerais", 'découvrir', 'Marseille'] },
+      { id: 'tb2-05', fr: "si j'avais", es: 'si tuviera (si + imparfait)', tip: 'NUNCA condicional detrás de «si»', phraseFr: "Si j'avais le temps, j'irais", phraseEs: 'Si tuviera tiempo, iría', blocks: ["Si j'avais", 'le temps,', "j'irais"] },
+      { id: 'tb2-06', fr: 'il faut que je sois', es: 'hace falta que esté (subj.)', tip: '«il faut que» activa subjuntivo', phraseFr: 'Il faut que je sois prêt', phraseEs: 'Hace falta que esté listo', blocks: ['Il faut', 'que', 'je sois', 'prêt'] },
+      { id: 'tb2-07', fr: "bien qu'il soit", es: 'aunque sea / esté (subj.)', tip: '«bien que» exige siempre subjuntivo', phraseFr: "Bien qu'il soit tard, on reste", phraseEs: 'Aunque sea tarde, nos quedamos', blocks: ["Bien qu'il", 'soit tard,', 'on', 'reste'] },
+      { id: 'tb2-08', fr: 'pour que tu comprennes', es: 'para que entiendas (subj.)', tip: 'Finalidad con sujetos distintos → subjuntivo', phraseFr: 'Je répète pour que tu comprennes', phraseEs: 'Repito para que entiendas', blocks: ['Je répète', 'pour que', 'tu', 'comprennes'] },
+      { id: 'tb2-09', fr: "bien qu'il pleuve", es: 'aunque llueva (subj. pleuvoir)', tip: 'Subjuntivo irregular de pleuvoir: pleuve', phraseFr: "Bien qu'il pleuve, je marche", phraseEs: 'Aunque llueva, camino', blocks: ["Bien qu'il", 'pleuve,', 'je', 'marche'] },
+      { id: 'tb2-10', fr: "j'aurais voulu", es: 'habría querido (cond. pasado)', tip: 'Condicional de avoir + participio', phraseFr: "J'aurais voulu venir aussi", phraseEs: 'Habría querido venir también', blocks: ["J'aurais", 'voulu', 'venir', 'aussi'] },
+    ],
+  },
 ];
 
 export class VocabCatalog {
@@ -442,6 +568,7 @@ export class VocabCatalog {
 
   constructor() {
     this.topics = RAW_TOPICS.map((rt) => {
+      const kind: TopicKind = rt.kind ?? 'vocab';
       const words: WordCard[] = rt.words.map((rw) => ({
         ...rw,
         topicId: rt.id,
@@ -449,7 +576,7 @@ export class VocabCatalog {
         ipa: compilePhrase(rw.fr).fullIpa,
         phraseIpa: compilePhrase(rw.phraseFr).fullIpa,
       }));
-      return { id: rt.id, title: rt.title, subtitle: rt.subtitle, icon: rt.icon, level: rt.level, words };
+      return { id: rt.id, title: rt.title, subtitle: rt.subtitle, icon: rt.icon, level: rt.level, kind, words };
     });
 
     for (const t of this.topics) {
@@ -587,6 +714,7 @@ export class VocabCatalog {
       topicId: topic.id,
       topicTitle: topic.title,
       topicLevel: topic.level,
+      topicKind: topic.kind,
       totalSteps: steps.length,
       newWords,
       steps,

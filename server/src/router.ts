@@ -399,7 +399,7 @@ export function createApp(
         { name: 'server/src/morphology.ts', role: 'Conjugador (-er + irregulares esenciales), elisión y negación' },
         { name: 'server/src/syntax.ts', role: 'Corrector sintáctico palabra por palabra (tildes, elisión, género y orden)' },
         { name: 'server/src/fsrs.ts', role: 'Algoritmo FSRS-4.5 de repetición espaciada (Estabilidad, Dificultad, Recuperabilidad)' },
-        { name: 'server/src/vocab.ts', role: '18 temas cotidianos (180 tarjetas, A1–B2) y sesiones de 10 pasos sin repeticiones' },
+        { name: 'server/src/vocab.ts', role: '18 temas de vocabulario + 6 bloques de verbos y gramática (240 tarjetas, A1–B2)' },
         { name: 'server/src/store.ts', role: `Persistencia ${storage.engine} + fidelización diaria + 32 logros` },
         { name: 'server/src/router.ts', role: 'API REST en Express + servidor de la PWA React' },
       ],

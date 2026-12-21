@@ -1100,6 +1100,13 @@ button {
   color: var(--ink-muted);
 }
 
+.intro-word-tip {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
 .intro-word-es {
   font-size: 0.92rem;
   font-weight: 600;
@@ -2315,6 +2322,19 @@ button {
 .topic-level-badge--a2 { background: var(--topic-comida-bg); color: var(--topic-comida-ink); }
 .topic-level-badge--b1 { background: var(--topic-francia-bg); color: var(--topic-francia-ink); }
 .topic-level-badge--b2 { background: var(--topic-libre-bg); color: var(--topic-libre-ink); }
+
+.topic-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--bg-low);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-subtle);
+}
 
 /* Keep 10-12 progress dots tidy on small mobile screens */
 .micro-dots {

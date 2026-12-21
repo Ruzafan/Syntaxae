@@ -150,6 +150,7 @@ export interface Achievement {
 }
 
 export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2';
+export type TopicKind = 'vocab' | 'grammar';
 
 export interface TopicSummary {
   id: string;
@@ -157,6 +158,7 @@ export interface TopicSummary {
   subtitle: string;
   icon: string;
   level: CEFRLevel;
+  kind: TopicKind;
   totalWords: number;
   practicedWords: number;
   masteredWords: number;
@@ -194,6 +196,7 @@ export interface PracticeSession {
   topicId: string;
   topicTitle: string;
   topicLevel?: CEFRLevel;
+  topicKind?: TopicKind;
   totalSteps: number;
   newWords?: IntroWord[];
   steps: PracticeStep[];
