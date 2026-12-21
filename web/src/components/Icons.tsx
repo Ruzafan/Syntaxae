@@ -173,6 +173,14 @@ export function TopicIcon({ icon, size = 20 }: { icon: string; size?: number }) 
           <path d="M18.5 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z" />
         </svg>
       );
+    case 'grammar':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z" />
+          <path d="M5 10.5v5L12 19l7-3.5v-5" />
+          <path d="M21 7.5v6" />
+        </svg>
+      );
     default:
       return <BookIcon size={size} />;
   }

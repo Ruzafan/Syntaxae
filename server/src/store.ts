@@ -6,7 +6,7 @@ import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { CurriculumCatalog } from './curriculum.js';
 import { FSRSScheduler, type FSRSCard, type IntervalPreview, type Rating } from './fsrs.js';
 import { evaluatePlacement, type PlacementResult, type PlacementSubmissionItem } from './placement.js';
-import { VocabCatalog, validatePracticeAnswer, type CEFRLevel, type PracticeSession, type StepType } from './vocab.js';
+import { VocabCatalog, validatePracticeAnswer, type CEFRLevel, type PracticeSession, type StepType, type TopicKind } from './vocab.js';
 
 export interface SensoryPrefs {
   reducedMotion: boolean;
@@ -78,6 +78,7 @@ export interface TopicSummary {
   subtitle: string;
   icon: string;
   level: CEFRLevel;
+  kind: TopicKind;
   totalWords: number;
   practicedWords: number;
   masteredWords: number;
@@ -686,6 +687,7 @@ export class SyntaxeStore {
         subtitle: t.subtitle,
         icon: t.icon,
         level: t.level,
+        kind: t.kind,
         totalWords: t.words.length,
         practicedWords: practiced,
         masteredWords: mastered,

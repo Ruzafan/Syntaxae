@@ -68,7 +68,9 @@ test('FSRS-4.5 calculates retrievability invariant and monotonic rating previews
 
 test('vocab catalog covers A1-B2 with zero duplicates and valid phrase blocks', () => {
   const vcat = new VocabCatalog();
-  assert.equal(vcat.topics.length, 18);
+  assert.equal(vcat.topics.length, 24);
+  assert.equal(vcat.topics.filter((t) => t.kind === 'vocab').length, 18);
+  assert.equal(vcat.topics.filter((t) => t.kind === 'grammar').length, 6);
 
   const levelsSeen = new Set<string>();
   const globalIds = new Set<string>();
@@ -99,6 +101,7 @@ test('vocab catalog covers A1-B2 with zero duplicates and valid phrase blocks', 
     }
 
     const sess = vcat.buildSession(topic.id, [], 12345);
+    assert.equal(sess.topicKind, topic.kind);
     assert.equal(sess.totalSteps, 10);
     assert.equal(sess.steps.length, 10);
     const uniqueWordIds = new Set(sess.steps.map((s) => s.wordId));
@@ -115,7 +118,7 @@ test('vocab catalog covers A1-B2 with zero duplicates and valid phrase blocks', 
   assert.deepEqual([...levelsSeen].sort(), ['A1', 'A2', 'B1', 'B2']);
 });
 
-test('store persists loyalty check-in, 32 achievements, 18 topics and 10-step unique sessions', async () => {
+test('store persists loyalty check-in, 32 achievements, 24 topics and 10-step unique sessions', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'syntaxe-node-test-'));
   const filePath = path.join(tmpDir, 'state.json');
   try {
@@ -124,7 +127,15 @@ test('store persists loyalty check-in, 32 achievements, 18 topics and 10-step un
     const st = await SyntaxeStore.create(cat, vcat, { jsonFallbackPath: filePath });
 
     assert.equal(st.achievements().length, 32);
-    assert.equal(st.listTopics().topics.length, 18);
+    const listed = st.listTopics().topics;
+    assert.equal(listed.length, 24);
+    assert.equal(listed.filter((t) => t.kind === 'grammar').length, 6);
+
+    const gramSess = st.buildPracticeSession('verbos_esenciales');
+    assert.equal(gramSess.topicKind, 'grammar');
+    assert.equal(gramSess.totalSteps, 10);
+    assert.equal(gramSess.newWords?.length, 10);
+    assert.ok(gramSess.newWords?.every((w) => w.tip.trim().length > 0));
 
     const check1 = await st.checkInToday();
     assert.equal(check1.checkedInNow, true);
@@ -214,7 +225,8 @@ test('Express REST API end-to-end health, bootstrap, A0-B2 placement & 10-step p
     };
     assert.equal(boot.modules.length, 12);
     assert.equal(boot.readings.length, 7);
-    assert.equal(boot.topics.length, 18);
+    assert.equal(boot.topics.length, 24);
+    assert.equal((boot.topics as Array<{ kind?: string }>).filter((t) => t.kind === 'grammar').length, 6);
     assert.equal(boot.achievements.length, 32);
 
     const ciRes = await fetch(`${base}/api/v1/loyalty/checkin`, { method: 'POST' });

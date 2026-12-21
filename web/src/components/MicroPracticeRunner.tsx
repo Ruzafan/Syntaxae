@@ -229,6 +229,7 @@ export function MicroPracticeRunner({
 
   if (showIntro && newWords.length > 0) {
     const isMidSession = stepIdx > 0 || Boolean(result);
+    const isGrammar = session.topicKind === 'grammar';
     return (
       <div className="micro-shell">
         <header className="micro-topbar">
@@ -246,17 +247,27 @@ export function MicroPracticeRunner({
               {session.topicTitle} · {session.topicLevel ?? latestTopic?.level ?? 'A1'}
             </span>
           </span>
-          <span className="micro-counter tabular-nums">{newWords.length} nuevas</span>
+          <span className="micro-counter tabular-nums">
+            {newWords.length} {isGrammar ? (newWords.length === 1 ? 'forma' : 'formas') : 'nuevas'}
+          </span>
         </header>
 
         <main className="micro-center" style={{ justifyContent: 'flex-start' }}>
-          <section className="intro-word-card" aria-label="Palabras nuevas">
+          <section className="intro-word-card" aria-label={isGrammar ? 'Formas y reglas nuevas' : 'Palabras nuevas'}>
             <div className="intro-word-head">
               <h1 className="intro-word-title">
-                {newWords.length === 1 ? '1 palabra nueva' : `${newWords.length} palabras nuevas`}
+                {isGrammar
+                  ? newWords.length === 1
+                    ? '1 forma nueva'
+                    : `${newWords.length} formas nuevas`
+                  : newWords.length === 1
+                    ? '1 palabra nueva'
+                    : `${newWords.length} palabras nuevas`}
               </h1>
               <p className="intro-word-sub">
-                Échales un vistazo y escúchalas antes de empezar.
+                {isGrammar
+                  ? 'Repasa la conjugación o regla antes de practicar.'
+                  : 'Échales un vistazo y escúchalas antes de empezar.'}
               </p>
             </div>
 
@@ -267,6 +278,9 @@ export function MicroPracticeRunner({
                     <span className="intro-word-fr">{w.fr}</span>
                     {sensory.showIpa && w.ipa && (
                       <span className="intro-word-ipa">{w.ipa}</span>
+                    )}
+                    {isGrammar && w.tip && (
+                      <span className="intro-word-tip">{w.tip}</span>
                     )}
                   </div>
                   <div className="intro-word-right">
@@ -308,6 +322,7 @@ export function MicroPracticeRunner({
 
   if (!step) return null;
 
+  const isGrammar = session.topicKind === 'grammar';
   const promptDisplay = step.type === 'listen_pick' ? step.french : step.spanish;
   const promptKicker =
     step.type === 'listen_pick'
@@ -355,7 +370,7 @@ export function MicroPracticeRunner({
               onClick={() => setShowIntro(true)}
             >
               <BookIcon size={13} />
-              <span>Ver palabras</span>
+              <span>{isGrammar ? 'Ver reglas' : 'Ver palabras'}</span>
             </button>
           )}
         </div>
