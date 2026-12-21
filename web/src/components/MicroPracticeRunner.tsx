@@ -9,6 +9,7 @@ import type {
   TopicSummary,
 } from '../types';
 import {
+  BookIcon,
   CheckCircleIcon,
   CheckIcon,
   CloseIcon,
@@ -38,6 +39,8 @@ export function MicroPracticeRunner({
   onRestart,
   onStepRecorded,
 }: MicroPracticeRunnerProps) {
+  const newWords = session.newWords ?? [];
+  const [showIntro, setShowIntro] = useState(newWords.length > 0);
   const [stepIdx, setStepIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState('');
   const [pickedBlocks, setPickedBlocks] = useState<number[]>([]);
@@ -116,7 +119,7 @@ export function MicroPracticeRunner({
 
   // Keyboard shortcuts: 1-4 selects options, Enter checks or advances
   useEffect(() => {
-    if (finished || !step) return;
+    if (finished || showIntro || !step) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -143,7 +146,7 @@ export function MicroPracticeRunner({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [finished, step, result, canCheck, handleCheck, handleNext]);
+  }, [finished, showIntro, step, result, canCheck, handleCheck, handleNext]);
 
   const topicIcon = latestTopic?.icon ?? 'home';
 
@@ -224,6 +227,85 @@ export function MicroPracticeRunner({
     );
   }
 
+  if (showIntro && newWords.length > 0) {
+    const isMidSession = stepIdx > 0 || Boolean(result);
+    return (
+      <div className="micro-shell">
+        <header className="micro-topbar">
+          <button
+            type="button"
+            className="micro-close-btn"
+            aria-label={isMidSession ? 'Volver a la pregunta' : 'Cerrar'}
+            onClick={() => (isMidSession ? setShowIntro(false) : onClose())}
+          >
+            <CloseIcon size={20} />
+          </button>
+          <span className={topicPillClass}>
+            <TopicIcon icon={topicIcon} size={15} />
+            <span>
+              {session.topicTitle} · {session.topicLevel ?? latestTopic?.level ?? 'A1'}
+            </span>
+          </span>
+          <span className="micro-counter tabular-nums">{newWords.length} nuevas</span>
+        </header>
+
+        <main className="micro-center" style={{ justifyContent: 'flex-start' }}>
+          <section className="intro-word-card" aria-label="Palabras nuevas">
+            <div className="intro-word-head">
+              <h1 className="intro-word-title">
+                {newWords.length === 1 ? '1 palabra nueva' : `${newWords.length} palabras nuevas`}
+              </h1>
+              <p className="intro-word-sub">
+                Échales un vistazo y escúchalas antes de empezar.
+              </p>
+            </div>
+
+            <div className="intro-word-list">
+              {newWords.map((w) => (
+                <div key={w.id} className="intro-word-row">
+                  <div className="intro-word-main">
+                    <span className="intro-word-fr">{w.fr}</span>
+                    {sensory.showIpa && w.ipa && (
+                      <span className="intro-word-ipa">{w.ipa}</span>
+                    )}
+                  </div>
+                  <div className="intro-word-right">
+                    <span className="intro-word-es">{w.es}</span>
+                    <button
+                      type="button"
+                      className="icon-audio-btn"
+                      disabled={sensory.silentMode}
+                      onClick={() => onSpeak(w.fr)}
+                      aria-label={`Escuchar ${w.fr}`}
+                      title="Escuchar"
+                    >
+                      <SpeakerIcon size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </main>
+
+        <footer className="micro-footer">
+          <button
+            type="button"
+            className="btn btn-primary warm-cta-btn"
+            onClick={() => setShowIntro(false)}
+          >
+            <PlayIcon size={19} />
+            <span>
+              {isMidSession
+                ? 'Volver a la práctica'
+                : `Empezar (${session.totalSteps} preguntas)`}
+            </span>
+          </button>
+        </footer>
+      </div>
+    );
+  }
+
   if (!step) return null;
 
   const promptDisplay = step.type === 'listen_pick' ? step.french : step.spanish;
@@ -259,13 +341,23 @@ export function MicroPracticeRunner({
       </header>
 
       <main className="micro-center">
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className={topicPillClass}>
             <TopicIcon icon={topicIcon} size={15} />
             <span>
               {session.topicTitle} · {session.topicLevel ?? latestTopic?.level ?? 'A1'}
             </span>
           </span>
+          {newWords.length > 0 && (
+            <button
+              type="button"
+              className="micro-glossary-btn"
+              onClick={() => setShowIntro(true)}
+            >
+              <BookIcon size={13} />
+              <span>Ver palabras</span>
+            </button>
+          )}
         </div>
 
         <section className="micro-prompt-card" aria-label="Ejercicio actual">

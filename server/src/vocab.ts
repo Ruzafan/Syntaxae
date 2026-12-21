@@ -30,6 +30,14 @@ export interface Topic {
   words: WordCard[];
 }
 
+export interface IntroWord {
+  id: string;
+  fr: string;
+  es: string;
+  ipa: string;
+  tip: string;
+}
+
 export interface PracticeStep {
   stepIndex: number;
   type: StepType;
@@ -39,6 +47,7 @@ export interface PracticeStep {
   spanish: string;
   tip: string;
   ipa: string;
+  isNew?: boolean;
   options?: string[];
   blocks?: string[];
   expected: string;
@@ -50,6 +59,7 @@ export interface PracticeSession {
   topicTitle: string;
   topicLevel: CEFRLevel;
   totalSteps: number;
+  newWords?: IntroWord[];
   steps: PracticeStep[];
 }
 
@@ -469,7 +479,12 @@ export class VocabCatalog {
    * Builds a session of up to 10 DISTINCT words (zero repeated wordIds within a session!).
    * Uses a varied rhythm of listen_pick, es_to_fr, and build_phrase steps.
    */
-  buildSession(topicId: string, priorityWordIds: string[], seed: number): PracticeSession {
+  buildSession(
+    topicId: string,
+    priorityWordIds: string[],
+    seed: number,
+    seenWordIds?: Set<string>
+  ): PracticeSession {
     const topic = this.byTopic.get(topicId);
     if (!topic) throw new Error(`Tema no encontrado: ${topicId}`);
     if (topic.words.length < 4) throw new Error(`El tema ${topicId} no tiene suficientes palabras`);
@@ -513,8 +528,15 @@ export class VocabCatalog {
     const distractorPool =
       topic.words.length >= 4 ? topic.words : (this.byLevel.get(topic.level) ?? topic.words);
 
+    const newWords: IntroWord[] = seenWordIds
+      ? chosen
+          .filter((w) => !seenWordIds.has(w.id))
+          .map((w) => ({ id: w.id, fr: w.fr, es: w.es, ipa: w.ipa, tip: w.tip }))
+      : [];
+
     const steps: PracticeStep[] = chosen.map((word, i) => {
       const type = pattern[i % pattern.length];
+      const isNew = seenWordIds ? !seenWordIds.has(word.id) : false;
       if (type === 'listen_pick') {
         return {
           stepIndex: i + 1,
@@ -525,6 +547,7 @@ export class VocabCatalog {
           spanish: word.es,
           tip: word.tip,
           ipa: word.ipa,
+          isNew,
           options: pickOptions(distractorPool, this.byLevel.get(topic.level) ?? [], word.id, true, rng),
           expected: word.es,
         };
@@ -539,6 +562,7 @@ export class VocabCatalog {
           spanish: word.es,
           tip: word.tip,
           ipa: word.ipa,
+          isNew,
           options: pickOptions(distractorPool, this.byLevel.get(topic.level) ?? [], word.id, false, rng),
           expected: word.fr,
         };
@@ -552,6 +576,7 @@ export class VocabCatalog {
         spanish: word.phraseEs,
         tip: word.tip,
         ipa: word.phraseIpa,
+        isNew,
         blocks: shuffleBlocks(word.blocks, rng),
         expected: word.phraseFr,
       };
@@ -563,6 +588,7 @@ export class VocabCatalog {
       topicTitle: topic.title,
       topicLevel: topic.level,
       totalSteps: steps.length,
+      newWords,
       steps,
     };
   }

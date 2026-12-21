@@ -400,8 +400,10 @@ export class SyntaxeStore {
     this.sessionSeq += 1;
     const seed = (now.getTime() ^ Math.imul(this.sessionSeq, 2654435761)) >>> 0;
     const nowMs = now.getTime();
+    const seenWordIds = new Set<string>();
     const scored = topic.words.map((w, idx) => {
       const wp = this.state.vocabProgress[w.id];
+      if (wp && wp.attempts > 0) seenWordIds.add(w.id);
       const card = this.state.cards[`vocab-${w.id}`];
       let tier = 1;
       if (card && new Date(card.due).getTime() <= nowMs && wp && wp.attempts > 0) tier = 0;
@@ -414,7 +416,7 @@ export class SyntaxeStore {
     });
 
     scored.sort((a, b) => a.tier - b.tier || a.lastMs - b.lastMs || a.jitter - b.jitter);
-    return this.vocabCat.buildSession(topic.id, scored.map((s) => s.id), seed);
+    return this.vocabCat.buildSession(topic.id, scored.map((s) => s.id), seed, seenWordIds);
   }
 
   async recordPracticeAnswer(
